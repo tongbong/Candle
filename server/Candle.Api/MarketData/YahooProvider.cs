@@ -74,6 +74,37 @@ public sealed class YahooProvider(HttpClient http) : IMarketDataProvider
         return bars;
     }
 
+    public async Task<IReadOnlyList<SymbolInfo>> SearchAsync(string query, CancellationToken ct)
+    {
+        var url = $"v1/finance/search?q={Uri.EscapeDataString(query)}&quotesCount=15&newsCount=0&listsCount=0";
+        using var response = await http.GetAsync(url, ct);
+        if (!response.IsSuccessStatusCode)
+            throw new MarketDataException($"Yahoo : recherche impossible (HTTP {(int)response.StatusCode}).");
+
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        using var json = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+        if (!json.RootElement.TryGetProperty("quotes", out var quotes))
+            return [];
+
+        return quotes.EnumerateArray()
+            // Results also include news-only entities without price history.
+            .Where(q => q.TryGetProperty("symbol", out _) && ChartableTypes.Contains(Text(q, "quoteType") ?? ""))
+            .Select(q => new SymbolInfo(
+                Text(q, "symbol")!,
+                Text(q, "longname") ?? Text(q, "shortname") ?? Text(q, "symbol")!,
+                Text(q, "exchDisp"),
+                Text(q, "typeDisp")))
+            .ToList();
+    }
+
+    private static readonly HashSet<string> ChartableTypes =
+        ["EQUITY", "ETF", "INDEX", "CURRENCY", "CRYPTOCURRENCY", "MUTUALFUND", "FUTURE"];
+
+    private static string? Text(JsonElement element, string property) =>
+        element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()!.Trim()
+            : null;
+
     // Yahoo returns doubles such as 187.44000244140625; trim the float noise.
     private static decimal Round(double value) => Math.Round((decimal)value, 6);
 }

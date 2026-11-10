@@ -47,10 +47,6 @@
     align-items: center;
 }
 
-.candle-symbol {
-    width: 120px;
-}
-
 .candle-number {
     width: 64px;
 }
@@ -239,4 +235,164 @@
 
 .candle-journal tbody tr:hover {
     background: var(--theia-list-hoverBackground);
+}
+
+.candle-symbol-search {
+    position: relative;
+}
+
+.candle-symbol-search .theia-input {
+    width: 240px;
+}
+
+.candle-symbol-results {
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 0;
+    z-index: 100;
+    width: 460px;
+    max-height: 360px;
+    overflow-y: auto;
+    margin: 0;
+    padding: 4px 0;
+    list-style: none;
+    color: var(--theia-quickInput-foreground);
+    background: var(--theia-quickInput-background);
+    border: 1px solid var(--theia-widget-border, var(--theia-panel-border));
+    border-radius: 4px;
+    box-shadow: 0 4px 12px var(--theia-widget-shadow);
+}
+
+.candle-symbol-results li {
+    display: grid;
+    grid-template-columns: 96px 1fr auto;
+    gap: 10px;
+    align-items: baseline;
+    padding: 4px 10px;
+    cursor: pointer;
+}
+
+.candle-symbol-results li.candle-symbol-active {
+    color: var(--theia-quickInputList-focusForeground);
+    background: var(--theia-quickInputList-focusBackground);
+}
+
+.candle-symbol-results .candle-symbol-empty {
+    display: block;
+    cursor: default;
+    color: var(--theia-descriptionForeground);
+}
+
+.candle-symbol-code {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.candle-symbol-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.candle-symbol-meta {
+    font-size: var(--theia-ui-font-size0);
+    color: var(--theia-descriptionForeground);
+    white-space: nowrap;
+}
+
+.candle-legend {
+    position: absolute;
+    top: 6px;
+    left: 8px;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    max-width: 70%;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: var(--theia-ui-font-size0);
+    background: color-mix(in srgb, var(--theia-editor-background) 75%, transparent);
+    cursor: pointer;
+}
+
+.candle-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.candle-legend i {
+    display: inline-block;
+    width: 10px;
+    height: 3px;
+    border-radius: 2px;
+}
+
+.candle-indicator-panel {
+    position: absolute;
+    top: 6px;
+    left: 8px;
+    z-index: 20;
+    min-width: 560px;
+    max-width: calc(100% - 16px);
+    padding: 4px 12px 10px;
+    border: 1px solid var(--theia-widget-border, var(--theia-panel-border));
+    border-radius: 6px;
+    background: var(--theia-editorWidget-background);
+    box-shadow: 0 6px 18px var(--theia-widget-shadow);
+}
+
+.candle-indicator-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--theia-panel-border);
+}
+
+.candle-indicator-name {
+    display: flex;
+    flex-direction: column;
+    width: 110px;
+    font-weight: 600;
+}
+
+.candle-indicator-name .candle-muted {
+    font-weight: normal;
+    font-size: var(--theia-ui-font-size0);
+}
+
+.candle-indicator-param {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: var(--theia-ui-font-size0);
+    color: var(--theia-descriptionForeground);
+}
+
+.candle-indicator-param .candle-symbol-search .theia-input {
+    width: 160px;
+}
+
+.candle-color {
+    width: 28px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+}
+
+.candle-indicator-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.candle-indicator-actions .theia-button {
+    margin: 0;
+    min-width: 0;
 }

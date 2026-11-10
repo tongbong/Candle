@@ -16,6 +16,11 @@ public interface IMarketDataProvider
 
     /// <summary>Returns bars whose opening time is in [from, to), sorted by time.</summary>
     Task<IReadOnlyList<Bar>> GetBarsAsync(string symbol, string interval, DateTimeOffset from, DateTimeOffset to, CancellationToken ct);
+
+    /// <summary>Finds symbols matching a ticker or a company / asset name, best matches first.</summary>
+    Task<IReadOnlyList<SymbolInfo>> SearchAsync(string query, CancellationToken ct);
 }
+
+public sealed record SymbolInfo(string Symbol, string Name, string? Exchange, string? Type);
 
 public sealed class MarketDataException(string message) : Exception(message);

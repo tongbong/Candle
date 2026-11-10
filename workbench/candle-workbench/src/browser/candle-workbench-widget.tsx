@@ -3,12 +3,20 @@ import { inject, injectable, postConstruct } from '@theia/core/shared/inversify'
 import { ReactWidget } from '@theia/core/lib/browser/widgets/react-widget';
 import { ThemeService } from '@theia/core/lib/browser/theming';
 import { Message } from '@theia/core/shared/@lumino/messaging';
-import { Account, Bar, CandleApi, ProviderInfo, Side, Trade, TradingEvent } from './candle-api';
+import { StorageService } from '@theia/core/lib/browser/storage-service';
+import { Account, Bar, CandleApi, IndicatorType, ProviderInfo, Side, Trade, TradingEvent } from './candle-api';
 import { CandleChart, DOWN_COLOR, PriceLevel, pricePrecision, UP_COLOR } from './candle-chart.mjs';
+import {
+    DEFAULT_INDICATORS, defaultBenchmark, INDICATOR_KINDS, IndicatorConfig, indicatorLabel, kindOf, longestPeriod, newIndicator,
+    toDefinitions
+} from './indicators';
+import { SymbolSearch } from './symbol-search';
 
 interface SetupForm {
     provider: string;
     symbol: string;
+    /** Display name of the symbol, known when it was picked from the suggestions. */
+    symbolName?: string;
     interval: string;
     /** UTC, formatted for a datetime-local input (yyyy-MM-ddTHH:mm). */
     start: string;
@@ -29,10 +37,19 @@ interface ActiveSession {
     id: string;
     provider: string;
     symbol: string;
+    name?: string;
     interval: string;
 }
 
-const DEFAULT_SYMBOLS: Record<string, string> = { binance: 'BTCUSDT', yahoo: 'AAPL' };
+const DEFAULT_SYMBOLS: Record<string, { symbol: string, name: string }> = {
+    binance: { symbol: 'BTCUSDT', name: 'Bitcoin / USDT' },
+    yahoo: { symbol: 'AAPL', name: 'Apple Inc.' }
+};
+
+const INDICATORS_STORAGE_KEY = 'candle.indicators';
+
+/** How long to wait for the C# server, which the backend starts with `dotnet run`. */
+const SERVER_START_TIMEOUT_S = 120;
 
 const SPEEDS = [
     { label: '0.5 s', ms: 500 },
@@ -58,11 +75,12 @@ export class CandleWorkbenchWidget extends ReactWidget {
 
     @inject(CandleApi) protected readonly api: CandleApi;
     @inject(ThemeService) protected readonly themeService: ThemeService;
+    @inject(StorageService) protected readonly storage: StorageService;
 
     protected chart?: CandleChart;
     protected providers: ProviderInfo[] = [];
     protected setup: SetupForm = {
-        provider: 'binance', symbol: 'BTCUSDT', interval: '1h', start: '2024-03-01T00:00',
+        provider: 'yahoo', symbol: 'AAPL', symbolName: 'Apple Inc.', interval: '1w', start: '2015-01-05T00:00',
         warmup: '200', count: '1000', initialBalance: '10000', feePercent: '0.1'
     };
     protected ticket: OrderTicket = { quantity: '', stopLoss: '', takeProfit: '', riskPercent: '1' };
@@ -71,13 +89,21 @@ export class CandleWorkbenchWidget extends ReactWidget {
     protected account?: Account;
     protected lastBar?: Bar;
     protected events: TradingEvent[] = [];
+    /** Times of the visible bars, which indicator values are aligned with. */
+    protected barTimes: number[] = [];
     protected finished = false;
     protected remainingBars = 0;
 
     protected busy = false;
+    protected serverStarting = false;
     protected playing = false;
     protected speedMs = SPEEDS[0].ms;
     protected error?: string;
+
+    /** Indicators applied to the chart. */
+    protected indicators: IndicatorConfig[] = DEFAULT_INDICATORS;
+    /** Copy being edited while the indicators panel is open. */
+    protected indicatorDraft?: IndicatorConfig[];
 
     @postConstruct()
     protected init(): void {
@@ -93,6 +119,12 @@ export class CandleWorkbenchWidget extends ReactWidget {
         this.toDispose.push({ dispose: () => this.stopPlaying() });
         this.update();
         this.loadProviders();
+        this.storage.getData<IndicatorConfig[]>(INDICATORS_STORAGE_KEY).then(saved => {
+            if (saved) {
+                this.indicators = saved;
+                this.update();
+            }
+        });
     }
 
     protected override onActivateRequest(msg: Message): void {
@@ -108,10 +140,29 @@ export class CandleWorkbenchWidget extends ReactWidget {
 
     // ---- Actions ----------------------------------------------------------------------------
 
+    /** Retries while the backend is still starting the C# server. */
     protected async loadProviders(): Promise<void> {
-        await this.run(async () => {
-            this.providers = await this.api.providers();
-        });
+        for (let attempt = 1; ; attempt++) {
+            try {
+                this.providers = await this.api.providers();
+                this.serverStarting = false;
+                this.error = undefined;
+                this.update();
+                return;
+            } catch (e) {
+                if (attempt >= SERVER_START_TIMEOUT_S || this.isDisposed) {
+                    this.serverStarting = false;
+                    this.error = errorMessage(e);
+                    this.update();
+                    return;
+                }
+                if (!this.serverStarting) {
+                    this.serverStarting = true;
+                    this.update();
+                }
+                await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+        }
     }
 
     protected async loadSession(): Promise<void> {
@@ -130,17 +181,23 @@ export class CandleWorkbenchWidget extends ReactWidget {
                 warmup: requireNumber(this.setup.warmup, 'Historique'),
                 count: requireNumber(this.setup.count, 'Bougies'),
                 initialBalance: requireNumber(this.setup.initialBalance, 'Capital'),
-                feeRate: requireNumber(this.setup.feePercent, 'Frais') / 100
+                feeRate: requireNumber(this.setup.feePercent, 'Frais') / 100,
+                indicators: toDefinitions(this.indicators, this.setup.provider, this.setup.symbol.trim())
             });
             if (previous) {
                 this.api.deleteSession(previous.id).catch(() => { /* already gone */ });
             }
-            this.session = { id: session.id, provider: session.provider, symbol: session.symbol, interval: session.interval };
+            this.session = {
+                id: session.id, provider: session.provider, symbol: session.symbol, interval: session.interval,
+                name: this.setup.symbolName
+            };
             this.events = [];
             this.lastBar = session.bars.at(-1);
             this.finished = session.finished;
             this.remainingBars = session.remainingBars;
+            this.barTimes = session.bars.map(b => b.time);
             this.chart?.setBars(session.bars);
+            this.chart?.setIndicators(this.indicators, session.indicators, this.barTimes, this.indicatorLabels(this.indicators));
             this.applyAccount(session.account);
             this.node.focus();
         });
@@ -153,7 +210,10 @@ export class CandleWorkbenchWidget extends ReactWidget {
         }
         await this.run(async () => {
             const result = await this.api.step(session.id, count);
+            const times = result.bars.map(b => b.time);
+            this.barTimes.push(...times);
             this.chart?.appendBars(result.bars);
+            this.chart?.appendIndicators(result.indicators, times);
             this.lastBar = result.bars.at(-1) ?? this.lastBar;
             if (result.events.length) {
                 this.events.push(...result.events);
@@ -166,6 +226,46 @@ export class CandleWorkbenchWidget extends ReactWidget {
         if (this.finished || this.error) {
             this.stopPlaying();
         }
+    }
+
+    protected toggleIndicatorPanel(): void {
+        this.indicatorDraft = this.indicatorDraft ? undefined : structuredClone(this.indicators);
+        this.update();
+    }
+
+    /** Sends the edited indicators to the server, then redraws and saves them. */
+    protected async applyIndicators(): Promise<void> {
+        const draft = this.indicatorDraft;
+        if (!draft) {
+            return;
+        }
+        this.stopPlaying();
+        await this.run(async () => {
+            const session = this.session;
+            if (session) {
+                const values = await this.api.setIndicators(session.id, toDefinitions(draft, session.provider, session.symbol));
+                this.chart?.setIndicators(draft, values, this.barTimes, this.indicatorLabels(draft));
+            }
+            this.indicators = draft;
+            this.indicatorDraft = undefined;
+            await this.storage.setData(INDICATORS_STORAGE_KEY, draft);
+        });
+    }
+
+    protected editDraft(id: string, change: (config: IndicatorConfig) => void): void {
+        const config = this.indicatorDraft?.find(c => c.id === id);
+        if (config) {
+            change(config);
+            this.update();
+        }
+    }
+
+    /** Labels resolve an automatic relative strength benchmark for the loaded symbol. */
+    protected indicatorLabels(configs: IndicatorConfig[]): Record<string, string> {
+        const provider = this.session?.provider ?? this.setup.provider;
+        const symbol = this.session?.symbol ?? this.setup.symbol;
+        return Object.fromEntries(configs.map(c =>
+            [c.id, indicatorLabel(c, c.benchmark?.trim() || defaultBenchmark(provider, symbol))]));
     }
 
     protected async togglePlay(): Promise<void> {
@@ -304,7 +404,9 @@ export class CandleWorkbenchWidget extends ReactWidget {
         if (target.tagName === 'INPUT' || target.tagName === 'SELECT') {
             return;
         }
-        if (event.key === 'ArrowRight') {
+        if (event.key === 'Escape' && this.indicatorDraft) {
+            this.toggleIndicatorPanel();
+        } else if (event.key === 'ArrowRight') {
             this.step(event.shiftKey ? 10 : 1);
         } else if (event.key === ' ') {
             this.togglePlay();
@@ -329,8 +431,12 @@ export class CandleWorkbenchWidget extends ReactWidget {
             <div className='candle-main'>
                 <div className='candle-chart-area'>
                     <div className='candle-chart' ref={this.attachChart} />
+                    {this.session && this.renderLegend()}
+                    {this.indicatorDraft && this.renderIndicatorPanel(this.indicatorDraft)}
                     {!this.session && <div className='candle-chart-placeholder'>
-                        Choisissez un marché et une date de départ, puis cliquez sur « Charger ».
+                        {this.serverStarting
+                            ? <><i className='codicon codicon-loading codicon-modifier-spin' />&nbsp;Démarrage du serveur Candle…</>
+                            : 'Choisissez un marché et une date de départ, puis cliquez sur « Charger ».'}
                     </div>}
                     {this.renderReplayBar()}
                 </div>
@@ -354,7 +460,8 @@ export class CandleWorkbenchWidget extends ReactWidget {
         const changeProvider = (e: React.ChangeEvent<HTMLSelectElement>) => {
             const name = e.target.value;
             this.setup.provider = name;
-            this.setup.symbol = DEFAULT_SYMBOLS[name] ?? '';
+            this.setup.symbol = DEFAULT_SYMBOLS[name]?.symbol ?? '';
+            this.setup.symbolName = DEFAULT_SYMBOLS[name]?.name;
             const available = this.providers.find(p => p.name === name)?.intervals ?? [];
             if (!available.includes(this.setup.interval)) {
                 this.setup.interval = available.includes('1d') ? '1d' : available[0];
@@ -369,8 +476,16 @@ export class CandleWorkbenchWidget extends ReactWidget {
                 </select>
             </Field>
             <Field label='Symbole'>
-                <input className='theia-input candle-symbol' value={this.setup.symbol} onChange={set('symbol')}
-                    placeholder={this.setup.provider === 'yahoo' ? 'AAPL, ^FCHI, EURUSD=X' : 'BTCUSDT'} />
+                <SymbolSearch
+                    provider={this.setup.provider}
+                    symbol={this.setup.symbol}
+                    placeholder={this.setup.provider === 'yahoo' ? 'Nom ou symbole : Apple, LVMH, CAC 40…' : 'Bitcoin, ETH, SOLUSDT…'}
+                    search={(provider, query) => this.api.searchSymbols(provider, query)}
+                    onChange={(symbol, name) => {
+                        this.setup.symbol = symbol;
+                        this.setup.symbolName = name;
+                        this.update();
+                    }} />
             </Field>
             <Field label='Unité'>
                 <select className='theia-select' value={this.setup.interval} onChange={set('interval')}>
@@ -399,7 +514,81 @@ export class CandleWorkbenchWidget extends ReactWidget {
                 <input className='theia-input candle-number' value={this.setup.feePercent} onChange={set('feePercent')} />
             </Field>
             <button type='submit' className='theia-button' disabled={this.busy}>Charger</button>
+            <button type='button' className={`theia-button ${this.indicatorDraft ? '' : 'secondary'}`}
+                onClick={() => this.toggleIndicatorPanel()}>
+                <i className='codicon codicon-pulse' /> Indicateurs ({this.indicators.length})
+            </button>
         </form>;
+    }
+
+    protected renderLegend(): React.ReactNode {
+        const labels = this.indicatorLabels(this.indicators);
+        return <div className='candle-legend' onClick={() => this.toggleIndicatorPanel()} title='Modifier les indicateurs'>
+            {this.indicators.map(c => <span key={c.id}>
+                <i style={{ background: c.color }} />{labels[c.id]}
+            </span>)}
+        </div>;
+    }
+
+    protected renderIndicatorPanel(draft: IndicatorConfig[]): React.ReactNode {
+        const provider = this.session?.provider ?? this.setup.provider;
+        const symbol = this.session?.symbol ?? this.setup.symbol;
+        const longest = longestPeriod(draft);
+        const warmup = Number(this.setup.warmup) || 0;
+        return <div className='candle-indicator-panel'>
+            <h3>Indicateurs</h3>
+            {draft.length === 0 && <div className='candle-muted'>Aucun indicateur.</div>}
+            {draft.map(config => {
+                const kind = kindOf(config.type);
+                return <div className='candle-indicator-row' key={config.id}>
+                    <input type='color' className='candle-color' value={config.color} title='Couleur'
+                        onChange={e => this.editDraft(config.id, c => { c.color = e.target.value; })} />
+                    <span className='candle-indicator-name'>
+                        {kind.label}
+                        <span className='candle-muted'>{kind.overlay ? 'sur le cours' : 'panneau'}</span>
+                    </span>
+                    {kind.params.map(param => <label key={param.name} className='candle-indicator-param'>
+                        <span>{param.label}</span>
+                        <input className='theia-input candle-number' type='number' step={param.step ?? 1}
+                            value={config.params[param.name] ?? param.default}
+                            onChange={e => this.editDraft(config.id, c => { c.params[param.name] = Number(e.target.value); })} />
+                    </label>)}
+                    {config.type === 'relativeStrength' && <label className='candle-indicator-param'>
+                        <span>Indice</span>
+                        <SymbolSearch
+                            provider={provider}
+                            symbol={config.benchmark ?? ''}
+                            placeholder={`auto : ${defaultBenchmark(provider, symbol)}`}
+                            search={(p, query) => this.api.searchSymbols(p, query)}
+                            onChange={value => this.editDraft(config.id, c => { c.benchmark = value; })} />
+                    </label>}
+                    <span className='candle-spacer' />
+                    <button className='theia-button secondary candle-icon-button' title='Retirer'
+                        onClick={() => { this.indicatorDraft = draft.filter(c => c.id !== config.id); this.update(); }}>
+                        <i className='codicon codicon-trash' />
+                    </button>
+                </div>;
+            })}
+            {longest > warmup && <div className='candle-hint'>
+                La plus longue période ({longest}) dépasse l'historique chargé ({warmup} bougies) : augmentez
+                « Historique » pour que les indicateurs soient complets dès le départ.
+            </div>}
+            <div className='candle-indicator-actions'>
+                <select className='theia-select' value=''
+                    onChange={e => {
+                        if (e.target.value) {
+                            this.indicatorDraft = [...draft, newIndicator(e.target.value as IndicatorType)];
+                            this.update();
+                        }
+                    }}>
+                    <option value=''>Ajouter un indicateur…</option>
+                    {INDICATOR_KINDS.map(k => <option key={k.type} value={k.type}>{k.label}</option>)}
+                </select>
+                <span className='candle-spacer' />
+                <button className='theia-button secondary' onClick={() => this.toggleIndicatorPanel()}>Annuler</button>
+                <button className='theia-button' disabled={this.busy} onClick={() => this.applyIndicators()}>Appliquer</button>
+            </div>
+        </div>;
     }
 
     protected renderReplayBar(): React.ReactNode {
@@ -419,7 +608,7 @@ export class CandleWorkbenchWidget extends ReactWidget {
             </select>
             <span className='candle-spacer' />
             {this.session && this.lastBar && <span className='candle-muted'>
-                {this.session.symbol} · {this.session.interval} · {formatTime(this.lastBar.time)} ·{' '}
+                {this.session.name ? `${this.session.name} (${this.session.symbol})` : this.session.symbol} · {this.session.interval} · {formatTime(this.lastBar.time)} ·{' '}
                 {this.finished ? 'Replay terminé' : `${this.remainingBars} bougies restantes`}
             </span>}
         </div>;

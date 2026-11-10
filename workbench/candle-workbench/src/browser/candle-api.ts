@@ -1,7 +1,5 @@
 import { injectable } from '@theia/core/shared/inversify';
-
-/** Address of the Candle.Api service (see server/Candle.Api/Properties/launchSettings.json). */
-export const CANDLE_SERVER_URL = 'http://localhost:5120';
+import { CANDLE_SERVER_URL } from '../common/candle-server';
 
 export type Side = 'long' | 'short';
 export type ExitReason = 'manual' | 'stopLoss' | 'takeProfit' | 'endOfData';
@@ -68,12 +66,28 @@ export interface Account {
     trades: Trade[];
 }
 
+export type IndicatorType = 'sma' | 'ema' | 'bollinger' | 'rsi' | 'macd' | 'sar' | 'supertrend' | 'relativeStrength';
+
+export interface IndicatorDefinition {
+    id: string;
+    type: IndicatorType;
+    parameters?: Record<string, number>;
+    benchmark?: string;
+}
+
+/** One array per line (e.g. upper / middle / lower), aligned with the bars it was sent with. */
+export interface IndicatorValues {
+    id: string;
+    lines: Record<string, (number | null)[]>;
+}
+
 export interface Session {
     id: string;
     provider: string;
     symbol: string;
     interval: string;
     bars: Bar[];
+    indicators: IndicatorValues[];
     account: Account;
     finished: boolean;
     remainingBars: number;
@@ -81,6 +95,8 @@ export interface Session {
 
 export interface StepResult {
     bars: Bar[];
+    /** Values for the newly revealed bars only. */
+    indicators: IndicatorValues[];
     events: TradingEvent[];
     account: Account;
     finished: boolean;
@@ -90,6 +106,13 @@ export interface StepResult {
 export interface ProviderInfo {
     name: string;
     intervals: string[];
+}
+
+export interface SymbolInfo {
+    symbol: string;
+    name: string;
+    exchange: string | null;
+    type: string | null;
 }
 
 export interface CreateSessionRequest {
@@ -102,6 +125,7 @@ export interface CreateSessionRequest {
     count: number;
     initialBalance: number;
     feeRate: number;
+    indicators?: IndicatorDefinition[];
 }
 
 export interface OrderRequest {
@@ -120,12 +144,21 @@ export class CandleApi {
         return this.request('GET', '/api/providers');
     }
 
+    searchSymbols(provider: string, query: string): Promise<SymbolInfo[]> {
+        return this.request('GET', `/api/providers/${provider}/symbols?q=${encodeURIComponent(query)}`);
+    }
+
     createSession(request: CreateSessionRequest): Promise<Session> {
         return this.request('POST', '/api/sessions', request);
     }
 
     deleteSession(id: string): Promise<void> {
         return this.request('DELETE', `/api/sessions/${id}`);
+    }
+
+    /** Replaces the session's indicators and returns their values for all visible bars. */
+    setIndicators(id: string, indicators: IndicatorDefinition[]): Promise<IndicatorValues[]> {
+        return this.request('PUT', `/api/sessions/${id}/indicators`, indicators);
     }
 
     step(id: string, count = 1): Promise<StepResult> {
@@ -157,7 +190,7 @@ export class CandleApi {
                 body: body === undefined ? undefined : JSON.stringify(body)
             });
         } catch {
-            throw new CandleApiError(`Serveur Candle injoignable sur ${CANDLE_SERVER_URL}. Lancez-le avec : dotnet run --project server/Candle.Api`);
+            throw new CandleApiError(`Serveur Candle injoignable sur ${CANDLE_SERVER_URL}. Consultez la sortie de l'application pour voir pourquoi il n'a pas démarré.`);
         }
         if (!response.ok) {
             const problem = await response.json().catch(() => undefined);

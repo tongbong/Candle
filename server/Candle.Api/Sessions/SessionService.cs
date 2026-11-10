@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Candle.Api.MarketData;
+using Candle.Core.Indicators;
 using Candle.Core.Market;
 using Candle.Core.Replay;
 using Candle.Core.Trading;
@@ -14,7 +15,8 @@ public sealed record CreateSessionRequest(
     int Warmup = 200,
     int Count = 1000,
     decimal InitialBalance = 10_000m,
-    decimal FeeRate = 0.001m);
+    decimal FeeRate = 0.001m,
+    IReadOnlyList<IndicatorDefinition>? Indicators = null);
 
 public sealed class SessionService(MarketDataService marketData)
 {
@@ -53,8 +55,42 @@ public sealed class SessionService(MarketDataService marketData)
 
         var session = new ReplaySession(provider.Name, request.Symbol.Trim().ToUpperInvariant(), request.Interval,
             [.. history, .. future], history.Count - 1, new TradingAccount(request.InitialBalance, request.FeeRate));
+        if (request.Indicators is { Count: > 0 } indicators)
+            await SetIndicatorsAsync(session, indicators, ct);
         _sessions[session.Id] = session;
         return session;
+    }
+
+    /// <summary>
+    /// Loads the benchmark indices needed by relative strength indicators over the session's span,
+    /// then replaces the session's indicators. Returns their values for all visible bars.
+    /// </summary>
+    public async Task<IReadOnlyList<IndicatorValues>> SetIndicatorsAsync(ReplaySession session,
+        IReadOnlyList<IndicatorDefinition> indicators, CancellationToken ct)
+    {
+        indicators = indicators.Select(i => i with { Benchmark = i.Benchmark?.Trim() }).ToList();
+        var (from, to) = session.DataRange;
+        var benchmarks = new Dictionary<string, IReadOnlyList<Bar>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var indicator in indicators.Where(i => i.Type == IndicatorType.RelativeStrength))
+        {
+            if (string.IsNullOrEmpty(indicator.Benchmark))
+                throw new ArgumentException("Choisissez un indice de référence pour la force relative.");
+            if (benchmarks.ContainsKey(indicator.Benchmark))
+                continue;
+
+            var bars = await marketData.GetBarsAsync(session.Provider, indicator.Benchmark, session.Interval,
+                from, Min(DateTimeOffset.UtcNow, to), ct);
+            if (bars.Count == 0)
+                throw new MarketDataException($"Aucune donnée pour l'indice de référence {indicator.Benchmark}.");
+            benchmarks[indicator.Benchmark] = bars;
+        }
+
+        lock (session.Gate)
+        {
+            session.SetIndicators(indicators, benchmarks);
+            return session.ComputeIndicators();
+        }
     }
 
     public ReplaySession Get(Guid id) =>

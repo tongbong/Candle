@@ -48,4 +48,20 @@ app.UseExceptionHandler(errors => errors.Run(async context =>
 app.UseCors();
 app.MapCandleApi();
 
+// When launched by the workbench, exit with it so no orphaned server keeps the port.
+if (int.TryParse(Environment.GetEnvironmentVariable("CANDLE_PARENT_PID"), out var parentPid))
+{
+    try
+    {
+        var parent = System.Diagnostics.Process.GetProcessById(parentPid);
+        parent.EnableRaisingEvents = true;
+        parent.Exited += (_, _) => app.Lifetime.StopApplication();
+    }
+    catch (ArgumentException)
+    {
+        // The parent is already gone.
+        return;
+    }
+}
+
 app.Run();
