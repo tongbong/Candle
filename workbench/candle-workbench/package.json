@@ -1,0 +1,30 @@
+{
+  "name": "candle-workbench",
+  "version": "0.1.0",
+  "description": "Candle-by-candle market replay and simulated trading for Theia",
+  "private": true,
+  "files": [
+    "lib",
+    "src"
+  ],
+  "dependencies": {
+    "@theia/core": "1.77.0",
+    "lightweight-charts": "5.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "rimraf": "^5.0.10",
+    "typescript": "~5.9.3"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "watch": "tsc -b -w",
+    "clean": "rimraf lib tsconfig.tsbuildinfo"
+  },
+  "theiaExtensions": [
+    {
+      "frontend": "lib/browser/candle-workbench-frontend-module"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "private": true,
+  "name": "electron-app",
+  "version": "0.1.0",
+  "main": "lib/backend/electron-main.js",
+  "theia": {
+    "target": "electron",
+    "frontend": {
+      "config": {
+        "applicationName": "Candle Workbench",
+        "defaultTheme": "dark",
+        "preferences": {
+          "window.titleBarStyle": "custom"
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "@theia/core": "1.77.0",
+    "@theia/electron": "1.77.0",
+    "@theia/messages": "1.77.0",
+    "@theia/monaco": "^1.77.0",
+    "@theia/preferences": "^1.77.0",
+    "candle-workbench": "0.1.0"
+  },
+  "devDependencies": {
+    "@theia/cli": "1.77.0",
+    "electron": "44.9.1"
+  },
+  "scripts": {
+    "build": "theia build --mode development",
+    "build:prod": "theia build",
+    "rebuild": "theia rebuild:electron --cacheRoot ..",
+    "start": "theia start",
+    "watch": "theia build --watch --mode development"
+  }
+}

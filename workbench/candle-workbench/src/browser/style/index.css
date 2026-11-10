@@ -1,0 +1,242 @@
+.candle-workbench {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    color: var(--theia-foreground);
+    background: var(--theia-editor-background);
+    outline: none;
+}
+
+.candle-workbench h3 {
+    margin: 12px 0 6px;
+    font-size: var(--theia-ui-font-size1);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--theia-descriptionForeground);
+}
+
+.candle-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px 12px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--theia-panel-border);
+}
+
+.candle-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: var(--theia-ui-font-size0);
+    color: var(--theia-descriptionForeground);
+}
+
+.candle-toolbar .theia-button,
+.candle-replay-bar .theia-button,
+.candle-buttons .theia-button,
+.candle-pending .theia-button,
+.candle-inline .theia-button {
+    margin: 0;
+    min-width: 0;
+}
+
+.candle-inline {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+}
+
+.candle-symbol {
+    width: 120px;
+}
+
+.candle-number {
+    width: 64px;
+}
+
+.candle-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 8px;
+}
+
+.candle-main {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+.candle-chart-area {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    position: relative;
+}
+
+.candle-chart {
+    flex: 1;
+    min-height: 0;
+}
+
+.candle-chart-placeholder {
+    position: absolute;
+    inset: 0 0 40px 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--theia-descriptionForeground);
+    pointer-events: none;
+}
+
+.candle-replay-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-top: 1px solid var(--theia-panel-border);
+}
+
+.candle-spacer {
+    flex: 1;
+}
+
+.candle-side {
+    width: 280px;
+    padding: 0 12px 12px;
+    overflow-y: auto;
+    border-left: 1px solid var(--theia-panel-border);
+}
+
+.candle-section + .candle-section {
+    margin-top: 8px;
+    border-top: 1px solid var(--theia-panel-border);
+}
+
+.candle-row,
+.candle-ticket-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 0;
+}
+
+.candle-ticket-row .theia-input {
+    width: 130px;
+}
+
+.candle-ticket-row .candle-number {
+    width: 64px;
+}
+
+.candle-buttons {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.candle-buttons .theia-button {
+    flex: 1;
+}
+
+.candle-workbench .candle-buy {
+    background: #26a69a;
+    color: #fff;
+}
+
+.candle-workbench .candle-sell {
+    background: #ef5350;
+    color: #fff;
+}
+
+.candle-workbench .candle-buy:hover:not(:disabled) {
+    background: #1e8c82;
+}
+
+.candle-workbench .candle-sell:hover:not(:disabled) {
+    background: #d84340;
+}
+
+.candle-pending {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 6px 8px;
+    border-radius: 4px;
+    background: var(--theia-editorWidget-background);
+    font-size: var(--theia-ui-font-size0);
+}
+
+.candle-risk {
+    margin-top: 6px;
+    font-size: var(--theia-ui-font-size0);
+}
+
+.candle-hint,
+.candle-muted {
+    color: var(--theia-descriptionForeground);
+}
+
+.candle-hint {
+    margin-top: 8px;
+    font-size: var(--theia-ui-font-size0);
+}
+
+.candle-error {
+    margin-top: 12px;
+    padding: 6px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--theia-inputValidation-errorBorder);
+    background: var(--theia-inputValidation-errorBackground);
+}
+
+.candle-up {
+    color: #26a69a;
+}
+
+.candle-down {
+    color: #ef5350;
+}
+
+.candle-journal {
+    max-height: 30%;
+    overflow-y: auto;
+    padding: 0 12px 8px;
+    border-top: 1px solid var(--theia-panel-border);
+}
+
+.candle-journal-header {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+}
+
+.candle-journal table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+
+.candle-journal th,
+.candle-journal td {
+    padding: 3px 8px;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.candle-journal th {
+    position: sticky;
+    top: 0;
+    background: var(--theia-editor-background);
+    color: var(--theia-descriptionForeground);
+    font-weight: normal;
+}
+
+.candle-journal tbody tr:hover {
+    background: var(--theia-list-hoverBackground);
+}

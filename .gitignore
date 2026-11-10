@@ -1,0 +1,14 @@
+bin/
+obj/
+/packages/
+riderModule.iml
+/_ReSharper.Caches/
+node_modules/
+lib/
+src-gen/
+gen-webpack.config.js
+gen-webpack.node.config.js
+webpack.config.js
+.browser_modules/
+tsconfig.tsbuildinfo
+gen-esbuild.*.mjs
