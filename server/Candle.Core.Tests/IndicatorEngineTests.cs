@@ -56,19 +56,88 @@ public class IndicatorEngineTests
     }
 
     [Fact]
-    public void Relative_strength_is_rebased_to_100_and_aligned_across_time_zones()
+    public void Relative_strength_oscillates_around_zero_and_aligns_across_time_zones()
     {
         var bars = Series(5);
         // Benchmark bars open 6 hours later each day, like a market in another time zone.
         var benchmark = Series(5, start: 50m).Select(b => b with { Time = b.Time.AddHours(6) }).ToList();
 
-        var lines = IndicatorEngine.RelativeStrength(bars, benchmark, Day, period: 2);
+        var values = IndicatorEngine.RelativeStrength(bars, benchmark, Day, period: 2)["value"];
 
-        Assert.Equal(100m, lines["ratio"][0]);
-        var expected = bars[3].Close / benchmark[3].Close / (bars[0].Close / benchmark[0].Close) * 100m;
-        Assert.Equal(expected, lines["ratio"][3]!.Value, 4);
-        Assert.Null(lines["average"][0]);
-        Assert.Equal(((lines["ratio"][0] + lines["ratio"][1]) / 2)!.Value, lines["average"][1]!.Value, 5);
+        Assert.Null(values[0]);
+        var ratio = (int i) => bars[i].Close / benchmark[i].Close;
+        var expected = (ratio(3) / ((ratio(2) + ratio(3)) / 2) - 1) * 100;
+        Assert.Equal(expected, values[3]!.Value, 4);
+    }
+
+    [Fact]
+    public void Relative_strength_is_zero_when_the_asset_follows_its_index()
+    {
+        var bars = Series(30);
+        var values = IndicatorEngine.RelativeStrength(bars, bars, Day, period: 10)["value"];
+
+        Assert.All(values.Skip(9), v => Assert.Equal(0m, v));
+    }
+
+    [Fact]
+    public void Moving_averages_on_a_series_skip_the_warm_up_gap()
+    {
+        decimal?[] values = [null, null, 1m, 2m, 3m, 4m, 5m];
+
+        var sma = IndicatorEngine.SimpleMovingAverage(values, 3);
+        var ema = IndicatorEngine.ExponentialMovingAverage(values, 3);
+
+        Assert.Equal([null, null, null, null, 2m, 3m, 4m], sma);
+        Assert.Null(ema[3]);
+        Assert.Equal(2m, ema[4]);
+        Assert.Equal(2m + 0.5m * (4m - 2m), ema[5]);
+    }
+
+    [Fact]
+    public void Moving_average_of_an_indicator_uses_its_line_and_never_looks_ahead()
+    {
+        var bars = Series(120);
+        var session = new ReplaySession("test", "TEST", "1d", bars, startIndex: 59, new TradingAccount(1_000m));
+        session.SetIndicators(
+        [
+            new IndicatorDefinition("rsi", IndicatorType.Rsi),
+            new IndicatorDefinition("rsi-ma", IndicatorType.Sma, new Dictionary<string, decimal> { ["period"] = 9 }, SourceId: "rsi"),
+        ], new Dictionary<string, IReadOnlyList<Bar>>());
+
+        var before = session.ComputeIndicators();
+        var rsi = before[0].Lines["value"];
+        Assert.Equal(IndicatorEngine.SimpleMovingAverage(rsi, 9), before[1].Lines["value"]);
+
+        session.Step(30);
+        var after = session.ComputeIndicators();
+        Assert.Equal(before[1].Lines["value"], after[1].Lines["value"].Take(60));
+    }
+
+    [Fact]
+    public void Moving_average_of_volume_averages_the_bar_volumes()
+    {
+        var bars = Series(40);
+        var session = new ReplaySession("test", "TEST", "1d", bars, startIndex: 29, new TradingAccount(1_000m));
+        session.SetIndicators([new IndicatorDefinition("vol", IndicatorType.Sma, new Dictionary<string, decimal> { ["period"] = 5 },
+            SourceLine: IndicatorDefinition.VolumeSource)], new Dictionary<string, IReadOnlyList<Bar>>());
+
+        var values = session.ComputeIndicators().Single().Lines["value"];
+
+        Assert.Equal(bars.Skip(25).Take(5).Average(b => b.Volume), values[29]);
+    }
+
+    [Fact]
+    public void Moving_average_source_must_come_first_and_exist()
+    {
+        var session = new ReplaySession("test", "TEST", "1d", Series(50), startIndex: 29, new TradingAccount(1_000m));
+        var none = new Dictionary<string, IReadOnlyList<Bar>>();
+
+        Assert.Throws<ArgumentException>(() => session.SetIndicators(
+            [new IndicatorDefinition("ma", IndicatorType.Sma, SourceId: "rsi"), new IndicatorDefinition("rsi", IndicatorType.Rsi)], none));
+        Assert.Throws<ArgumentException>(() => session.SetIndicators(
+            [new IndicatorDefinition("macd", IndicatorType.Macd), new IndicatorDefinition("ma", IndicatorType.Ema, SourceId: "macd", SourceLine: "nope")], none));
+        Assert.Throws<ArgumentException>(() => session.SetIndicators(
+            [new IndicatorDefinition("rsi", IndicatorType.Rsi), new IndicatorDefinition("bb", IndicatorType.Bollinger, SourceId: "rsi")], none));
     }
 
     [Fact]

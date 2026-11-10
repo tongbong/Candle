@@ -1,5 +1,36 @@
 import { IndicatorDefinition, IndicatorType } from './candle-api';
 
+export type LineDash = 'solid' | 'dotted' | 'dashed' | 'largeDashed' | 'sparseDotted';
+
+export const LINE_DASHES: { value: LineDash, label: string }[] = [
+    { value: 'solid', label: 'Plein' },
+    { value: 'dashed', label: 'Tirets' },
+    { value: 'largeDashed', label: 'Longs tirets' },
+    { value: 'dotted', label: 'Pointillés' },
+    { value: 'sparseDotted', label: 'Points espacés' }
+];
+
+export interface LineStyle {
+    color: string;
+    /** Line width, or point radius for point lines. */
+    width: number;
+    dash: LineDash;
+    /** Color of histogram bars below zero. */
+    negativeColor?: string;
+}
+
+/** Horizontal lines are drawn by the chart only; everything else is computed by the server. */
+export type ItemType = IndicatorType | 'hline';
+
+export type LineKind = 'line' | 'histogram' | 'points';
+
+export interface LineDef {
+    name: string;
+    label: string;
+    kind: LineKind;
+    style: LineStyle;
+}
+
 export interface IndicatorParam {
     name: string;
     label: string;
@@ -9,91 +40,170 @@ export interface IndicatorParam {
     period?: boolean;
 }
 
-export interface IndicatorKind {
-    type: IndicatorType;
+export interface ItemKind {
+    type: ItemType;
     label: string;
-    /** Drawn over the candles rather than in its own pane below. */
-    overlay: boolean;
-    color: string;
+    /** Opens a pane of its own under the price chart. */
+    pane: boolean;
     params: IndicatorParam[];
+    lines: LineDef[];
 }
 
-export const INDICATOR_KINDS: IndicatorKind[] = [
-    { type: 'sma', label: 'MM', overlay: true, color: '#f5a623', params: [{ name: 'period', label: 'Période', default: 30, period: true }] },
-    { type: 'ema', label: 'EMA', overlay: true, color: '#4fc3f7', params: [{ name: 'period', label: 'Période', default: 20, period: true }] },
+const line = (name: string, label: string, color: string, width = 2, dash: LineDash = 'solid'): LineDef =>
+    ({ name, label, kind: 'line', style: { color, width, dash } });
+
+export const ITEM_KINDS: ItemKind[] = [
+    { type: 'sma', label: 'MM', pane: false, params: [{ name: 'period', label: 'Période', default: 30, period: true }], lines: [line('value', 'MM', '#f5a623')] },
+    { type: 'ema', label: 'EMA', pane: false, params: [{ name: 'period', label: 'Période', default: 20, period: true }], lines: [line('value', 'EMA', '#4fc3f7')] },
     {
-        type: 'bollinger', label: 'Bollinger', overlay: true, color: '#ab47bc', params: [
-            { name: 'period', label: 'Période', default: 20, period: true },
-            { name: 'stdDev', label: 'Écarts-types', default: 2, step: 0.1 }
-        ]
+        type: 'bollinger', label: 'Bollinger', pane: false,
+        params: [{ name: 'period', label: 'Période', default: 20, period: true }, { name: 'stdDev', label: 'Écarts-types', default: 2, step: 0.1 }],
+        lines: [line('upper', 'Haute', '#ab47bc', 1), line('middle', 'Moyenne', '#ab47bc', 1, 'dashed'), line('lower', 'Basse', '#ab47bc', 1)]
     },
     {
-        type: 'sar', label: 'SAR', overlay: true, color: '#e0e0e0', params: [
-            { name: 'step', label: 'Pas', default: 0.02, step: 0.01 },
-            { name: 'max', label: 'Max', default: 0.2, step: 0.01 }
-        ]
+        type: 'sar', label: 'SAR', pane: false,
+        params: [{ name: 'step', label: 'Pas', default: 0.02, step: 0.01 }, { name: 'max', label: 'Max', default: 0.2, step: 0.01 }],
+        lines: [{ name: 'value', label: 'SAR', kind: 'points', style: { color: '#e0e0e0', width: 2, dash: 'solid' } }]
     },
     {
-        type: 'supertrend', label: 'Supertrend', overlay: true, color: '#26a69a', params: [
-            { name: 'period', label: 'Période', default: 10, period: true },
-            { name: 'multiplier', label: 'Multiplicateur', default: 3, step: 0.1 }
-        ]
+        type: 'supertrend', label: 'Supertrend', pane: false,
+        params: [{ name: 'period', label: 'Période', default: 10, period: true }, { name: 'multiplier', label: 'Multiplicateur', default: 3, step: 0.1 }],
+        lines: [line('up', 'Haussier', '#26a69a'), line('down', 'Baissier', '#ef5350')]
     },
-    { type: 'rsi', label: 'RSI', overlay: false, color: '#7e57c2', params: [{ name: 'period', label: 'Période', default: 14, period: true }] },
+    { type: 'rsi', label: 'RSI', pane: true, params: [{ name: 'period', label: 'Période', default: 14, period: true }], lines: [line('value', 'RSI', '#7e57c2')] },
     {
-        type: 'macd', label: 'MACD', overlay: false, color: '#2962ff', params: [
+        type: 'macd', label: 'MACD', pane: true,
+        params: [
             { name: 'fast', label: 'Rapide', default: 12, period: true },
             { name: 'slow', label: 'Lente', default: 26, period: true },
             { name: 'signal', label: 'Signal', default: 9, period: true }
+        ],
+        lines: [
+            { name: 'histogram', label: 'Histogramme', kind: 'histogram', style: { color: '#26a69a', width: 1, dash: 'solid', negativeColor: '#ef5350' } },
+            line('macd', 'MACD', '#2962ff', 1),
+            line('signal', 'Signal', '#ff9800', 1)
         ]
     },
     {
-        type: 'relativeStrength', label: 'Force relative', overlay: false, color: '#ffca28', params: [
-            { name: 'period', label: 'Moyenne', default: 52, period: true }
-        ]
+        type: 'relativeStrength', label: 'Force relative', pane: true,
+        params: [{ name: 'period', label: 'Moyenne', default: 52, period: true }],
+        lines: [line('value', 'Force relative', '#ffca28')]
+    },
+    {
+        type: 'hline', label: 'Ligne horizontale', pane: false,
+        params: [{ name: 'value', label: 'Niveau', default: 0, step: 0.01 }],
+        lines: [line('value', 'Ligne', '#9e9e9e', 1, 'dashed')]
     }
 ];
 
-/** An indicator as configured in the workbench, saved between sessions. */
-export interface IndicatorConfig {
+/** Indicators that open a pane, offered by « Ajouter un panneau ». */
+export const PANE_TYPES: ItemType[] = ['rsi', 'macd', 'relativeStrength'];
+/** What the price pane's settings can add. */
+export const PRICE_ITEM_TYPES: ItemType[] = ['sma', 'ema', 'bollinger', 'sar', 'supertrend', 'hline'];
+
+/** An item of a pane as configured by the trader. */
+export interface LayoutItem {
     id: string;
-    type: IndicatorType;
+    type: ItemType;
     params: Record<string, number>;
-    color: string;
-    /** Index for relative strength; empty means chosen from the symbol's market. */
+    /** Style of each line, by line name; missing lines use the kind's default. */
+    lines: Record<string, LineStyle>;
+    /** Symbol compared against by relative strength; empty means chosen from the symbol's market. */
     benchmark?: string;
+    /** Provider of the benchmark; empty means the session's. */
+    benchmarkProvider?: string;
+    /** For a moving average of another indicator: the indicator and line averaged. */
+    source?: { id: string, line: string };
+    /** For a moving average of the volume, drawn over the volume bars. */
+    onVolume?: boolean;
 }
 
-export const DEFAULT_INDICATORS: IndicatorConfig[] = [
-    newIndicator('sma'),
-    newIndicator('relativeStrength')
-];
-
-export function kindOf(type: IndicatorType): IndicatorKind {
-    return INDICATOR_KINDS.find(k => k.type === type)!;
+/** The price pane comes first; in the others the first item is the pane's indicator. */
+export interface PaneLayout {
+    id: string;
+    items: LayoutItem[];
 }
 
-export function newIndicator(type: IndicatorType): IndicatorConfig {
+export type ChartLayout = PaneLayout[];
+
+export const PRICE_PANE_ID = 'price';
+
+export function kindOf(type: ItemType): ItemKind {
+    return ITEM_KINDS.find(k => k.type === type)!;
+}
+
+export function lineStyle(item: LayoutItem, def: LineDef): LineStyle {
+    return item.lines[def.name] ?? def.style;
+}
+
+function newId(prefix: string): string {
+    return `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function newItem(type: ItemType, options: { params?: Record<string, number>, source?: LayoutItem['source'], onVolume?: boolean, lines?: Record<string, LineStyle> } = {}): LayoutItem {
     const kind = kindOf(type);
     return {
-        id: `${type}-${Math.random().toString(36).slice(2, 8)}`,
+        id: newId(type),
         type,
-        params: Object.fromEntries(kind.params.map(p => [p.name, p.default])),
-        color: kind.color,
-        benchmark: type === 'relativeStrength' ? '' : undefined
+        params: { ...Object.fromEntries(kind.params.map(p => [p.name, p.default])), ...options.params },
+        lines: { ...Object.fromEntries(kind.lines.map(l => [l.name, { ...l.style }])), ...options.lines },
+        benchmark: type === 'relativeStrength' ? '' : undefined,
+        source: options.source,
+        onVolume: options.onVolume
     };
 }
 
-/** Short label such as « MM 30 » or « MACD 12 26 9 ». */
-export function indicatorLabel(config: IndicatorConfig, benchmark?: string): string {
-    const kind = kindOf(config.type);
-    const values = kind.params.map(p => config.params[p.name] ?? p.default).join(' ');
-    return config.type === 'relativeStrength' ? `${kind.label} / ${benchmark ?? config.benchmark}` : `${kind.label} ${values}`;
+const DEFAULT_LEVELS: Partial<Record<ItemType, number[]>> = { rsi: [70, 30], macd: [0], relativeStrength: [0] };
+
+/** A pane for the given indicator, with its customary reference levels. */
+export function newPane(type: ItemType): PaneLayout {
+    const levels = (DEFAULT_LEVELS[type] ?? []).map(value => newItem('hline', { params: { value } }));
+    return { id: newId('pane'), items: [newItem(type), ...levels] };
+}
+
+export const DEFAULT_LAYOUT: ChartLayout = [
+    { id: PRICE_PANE_ID, items: [newItem('sma')] },
+    newPane('relativeStrength')
+];
+
+/** Accepts a saved layout only if it still has the expected shape. */
+export function isChartLayout(value: unknown): value is ChartLayout {
+    return Array.isArray(value) && value.length > 0 && value[0]?.id === PRICE_PANE_ID
+        && value.every(p => Array.isArray(p?.items) && p.items.every((i: LayoutItem) => ITEM_KINDS.some(k => k.type === i?.type)));
+}
+
+/** Display names such as « MM 30 », « MM 9 de RSI 14 » or « Force relative / ^FCHI ». */
+export function layoutLabels(layout: ChartLayout, provider: string, symbol: string): Record<string, string> {
+    const labels: Record<string, string> = {};
+    for (const item of layout.flatMap(p => p.items)) {
+        const kind = kindOf(item.type);
+        const values = kind.params.map(p => formatParam(item.params[p.name] ?? p.default)).join(' ');
+        if (item.type === 'relativeStrength') {
+            labels[item.id] = `${kind.label} / ${resolveBenchmark(item, provider, symbol)}`;
+        } else if (item.type === 'hline') {
+            labels[item.id] = `Niveau ${values}`;
+        } else if (item.onVolume) {
+            labels[item.id] = `${kind.label} ${values} du volume`;
+        } else if (item.source) {
+            const source = layout.flatMap(p => p.items).find(i => i.id === item.source!.id);
+            const sourceKind = source && kindOf(source.type);
+            const lineLabel = sourceKind && sourceKind.lines.length > 1
+                ? ` · ${sourceKind.lines.find(l => l.name === item.source!.line)?.label}` : '';
+            labels[item.id] = `${kind.label} ${values} de ${source ? labels[source.id] : '?'}${lineLabel}`;
+        } else {
+            labels[item.id] = `${kind.label} ${values}`;
+        }
+    }
+    return labels;
+}
+
+function formatParam(value: number): string {
+    return value.toLocaleString('fr-FR', { maximumFractionDigits: 4 });
 }
 
 /** Longest look-back among the indicators, which the loaded history should cover. */
-export function longestPeriod(configs: IndicatorConfig[]): number {
-    return Math.max(0, ...configs.flatMap(c => kindOf(c.type).params.filter(p => p.period).map(p => c.params[p.name] ?? p.default)));
+export function longestPeriod(items: LayoutItem[]): number {
+    return Math.max(0, ...items.flatMap(i => kindOf(i.type).params.filter(p => p.period).map(p => i.params[p.name] ?? p.default)));
 }
 
 /** Main index of the symbol's market, guessed from the Yahoo exchange suffix. */
@@ -109,11 +219,19 @@ export function defaultBenchmark(provider: string, symbol: string): string {
     return (suffix && indices[suffix]) || '^GSPC';
 }
 
-export function toDefinitions(configs: IndicatorConfig[], provider: string, symbol: string): IndicatorDefinition[] {
-    return configs.map(c => ({
-        id: c.id,
-        type: c.type,
-        parameters: c.params,
-        benchmark: c.type === 'relativeStrength' ? (c.benchmark?.trim() || defaultBenchmark(provider, symbol)) : undefined
+export function resolveBenchmark(item: LayoutItem, provider: string, symbol: string): string {
+    return item.benchmark?.trim() || defaultBenchmark(item.benchmarkProvider || provider, symbol);
+}
+
+/** What the server computes: every item but the horizontal lines, in pane order. */
+export function toDefinitions(layout: ChartLayout, provider: string, symbol: string): IndicatorDefinition[] {
+    return layout.flatMap(p => p.items).filter(i => i.type !== 'hline').map(i => ({
+        id: i.id,
+        type: i.type as IndicatorType,
+        parameters: i.params,
+        benchmark: i.type === 'relativeStrength' ? resolveBenchmark(i, provider, symbol) : undefined,
+        benchmarkProvider: i.type === 'relativeStrength' ? i.benchmarkProvider || undefined : undefined,
+        sourceId: i.source?.id,
+        sourceLine: i.onVolume ? 'volume' : i.source?.line
     }));
 }

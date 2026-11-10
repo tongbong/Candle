@@ -73,6 +73,10 @@ export interface IndicatorDefinition {
     type: IndicatorType;
     parameters?: Record<string, number>;
     benchmark?: string;
+    benchmarkProvider?: string;
+    /** Earlier indicator averaged by a moving average, instead of the closing price. */
+    sourceId?: string;
+    sourceLine?: string;
 }
 
 /** One array per line (e.g. upper / middle / lower), aligned with the bars it was sent with. */

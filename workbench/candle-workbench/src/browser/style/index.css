@@ -301,33 +301,62 @@
     white-space: nowrap;
 }
 
-.candle-legend {
+/* One legend per chart pane, pinned to its top by CandleChart. */
+.candle-pane-legend {
     position: absolute;
-    top: 6px;
-    left: 8px;
+    left: 6px;
     z-index: 5;
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    max-width: 70%;
-    padding: 2px 6px;
+    align-items: flex-start;
+    gap: 6px;
+    max-width: calc(100% - 90px);
+    padding: 1px 6px 1px 2px;
     border-radius: 4px;
     font-size: var(--theia-ui-font-size0);
     background: color-mix(in srgb, var(--theia-editor-background) 75%, transparent);
+    pointer-events: none;
+}
+
+.candle-pane-settings {
+    pointer-events: auto;
+    display: inline-flex;
+    padding: 1px 2px;
+    border: none;
+    border-radius: 3px;
+    background: none;
+    color: var(--theia-descriptionForeground);
     cursor: pointer;
 }
 
-.candle-legend span {
+.candle-pane-settings:hover {
+    color: var(--theia-foreground);
+    background: var(--theia-toolbar-hoverBackground);
+}
+
+.candle-pane-values {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    padding-top: 2px;
+}
+
+.candle-legend-item {
     display: inline-flex;
-    align-items: center;
     gap: 5px;
 }
 
-.candle-legend i {
-    display: inline-block;
-    width: 10px;
-    height: 3px;
-    border-radius: 2px;
+.candle-legend-title {
+    font-weight: 600;
+}
+
+.candle-legend-field {
+    color: var(--theia-descriptionForeground);
+    margin-right: -6px;
+}
+
+.candle-legend-value {
+    font-variant-numeric: tabular-nums;
 }
 
 .candle-indicator-panel {
@@ -344,18 +373,46 @@
     box-shadow: 0 6px 18px var(--theia-widget-shadow);
 }
 
+.candle-indicator-panel {
+    max-height: calc(100% - 16px);
+    overflow-y: auto;
+}
+
+.candle-indicator-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.candle-indicator-item {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--theia-panel-border);
+}
+
 .candle-indicator-row {
     display: flex;
     align-items: flex-end;
     gap: 10px;
-    padding: 6px 0;
-    border-bottom: 1px solid var(--theia-panel-border);
+}
+
+.candle-line-styles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: 6px;
+}
+
+.candle-line-style {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--theia-ui-font-size0);
 }
 
 .candle-indicator-name {
     display: flex;
     flex-direction: column;
-    width: 110px;
+    min-width: 110px;
     font-weight: 600;
 }
 
@@ -395,4 +452,39 @@
 .candle-indicator-actions .theia-button {
     margin: 0;
     min-width: 0;
+}
+
+/* Floating tooltip that follows the crosshair. */
+.candle-tooltip {
+    position: absolute;
+    z-index: 15;
+    display: none;
+    min-width: 170px;
+    padding: 6px 8px;
+    border: 1px solid var(--theia-widget-border, var(--theia-panel-border));
+    border-radius: 4px;
+    font-size: var(--theia-ui-font-size0);
+    background: color-mix(in srgb, var(--theia-editorWidget-background) 92%, transparent);
+    box-shadow: 0 4px 12px var(--theia-widget-shadow);
+    pointer-events: none;
+}
+
+.candle-tooltip-date {
+    margin-bottom: 4px;
+    font-weight: 600;
+}
+
+.candle-tooltip-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    line-height: 1.5;
+}
+
+.candle-tooltip-label {
+    color: var(--theia-descriptionForeground);
+}
+
+.candle-tooltip-value {
+    font-variant-numeric: tabular-nums;
 }

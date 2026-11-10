@@ -68,22 +68,28 @@ public sealed class SessionService(MarketDataService marketData)
     public async Task<IReadOnlyList<IndicatorValues>> SetIndicatorsAsync(ReplaySession session,
         IReadOnlyList<IndicatorDefinition> indicators, CancellationToken ct)
     {
-        indicators = indicators.Select(i => i with { Benchmark = i.Benchmark?.Trim() }).ToList();
+        indicators = indicators
+            .Select(i => i with
+            {
+                Benchmark = string.IsNullOrWhiteSpace(i.Benchmark) ? null : i.Benchmark.Trim(),
+                BenchmarkProvider = string.IsNullOrWhiteSpace(i.BenchmarkProvider) ? session.Provider : i.BenchmarkProvider,
+            })
+            .ToList();
         var (from, to) = session.DataRange;
         var benchmarks = new Dictionary<string, IReadOnlyList<Bar>>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var indicator in indicators.Where(i => i.Type == IndicatorType.RelativeStrength))
+        foreach (var indicator in indicators.Where(i => i.Type == IndicatorType.RelativeStrength && i.SourceId is null))
         {
-            if (string.IsNullOrEmpty(indicator.Benchmark))
-                throw new ArgumentException("Choisissez un indice de référence pour la force relative.");
-            if (benchmarks.ContainsKey(indicator.Benchmark))
+            if (indicator.Benchmark is null)
+                throw new ArgumentException("Choisissez le symbole de comparaison de la force relative.");
+            if (benchmarks.ContainsKey(indicator.BenchmarkKey!))
                 continue;
 
-            var bars = await marketData.GetBarsAsync(session.Provider, indicator.Benchmark, session.Interval,
+            var bars = await marketData.GetBarsAsync(indicator.BenchmarkProvider!, indicator.Benchmark, session.Interval,
                 from, Min(DateTimeOffset.UtcNow, to), ct);
             if (bars.Count == 0)
-                throw new MarketDataException($"Aucune donnée pour l'indice de référence {indicator.Benchmark}.");
-            benchmarks[indicator.Benchmark] = bars;
+                throw new MarketDataException($"Aucune donnée pour le symbole de comparaison {indicator.Benchmark}.");
+            benchmarks[indicator.BenchmarkKey!] = bars;
         }
 
         lock (session.Gate)

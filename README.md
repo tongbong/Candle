@@ -62,8 +62,21 @@ Tests : `dotnet test`
 
 ## Indicateurs
 
-Bouton **Indicateurs** (ou clic sur la légende du graphique) : ajouter, régler, recolorer ou retirer, puis
-**Appliquer**. La configuration est conservée d'une session à l'autre.
+Comme sur ProRealTime, chaque panneau a sa légende en haut à gauche avec un bouton ⚙ :
+
+- **graphique des cours** : ajouter MM, EMA, Bollinger, SAR, Supertrend, des lignes horizontales ou une MM / EMA
+  du volume (tracée sur les barres de volume) ;
+- **panneau d'indicateur** : régler l'indicateur, ajouter des lignes horizontales et des MM / EMA de ses lignes
+  (ex. MM 9 du RSI, EMA du MACD), ou supprimer le panneau.
+
+Chaque ligne se règle en couleur, épaisseur et style (plein, tirets, pointillés…). **+ Panneau…** dans la barre
+du haut ajoute un RSI, un MACD ou une force relative. La configuration est sauvegardée et retrouvée au lancement
+suivant.
+
+La légende de chaque panneau affiche les valeurs de la bougie sous la souris, et celles de la dernière bougie
+sinon. Une infobulle suit le curseur avec la date, l'ouverture, le plus haut, le plus bas, la clôture, la
+variation, le volume et les indicateurs du panneau survolé. En journalier et en hebdo, les dates sont affichées
+sans heure.
 
 | Indicateur | Affichage | Paramètres par défaut |
 |---|---|---|
@@ -74,15 +87,15 @@ Bouton **Indicateurs** (ou clic sur la légende du graphique) : ajouter, régler
 | Supertrend | sur le cours (vert en tendance haussière, rouge en baissière) | 10, ×3 |
 | RSI | panneau, niveaux 30 / 70 | 14 |
 | MACD | panneau (MACD, signal, histogramme) | 12, 26, 9 |
-| Force relative | panneau | moyenne 52 |
+| Force relative (Mansfield) | panneau, niveau 0 | moyenne 52 |
 
 Les calculs sont faits par le serveur (bibliothèque Skender.Stock.Indicators) **uniquement sur les bougies
 déjà révélées** : aucun indicateur ne peut utiliser le futur (vérifié par les tests).
 
-La **force relative** est le rapport cours / indice, ramené à 100 sur la première bougie, avec sa moyenne en
-pointillés : au-dessus de sa moyenne, l'actif fait mieux que son marché. L'indice est choisi automatiquement
-selon la place de cotation (`.PA` → CAC 40, `.DE` → DAX, `.L` → FTSE 100…, S&P 500 sinon ; BTCUSDT pour la
-crypto) ou saisi via la recherche.
+La **force relative** (méthode de Mansfield) mesure l'écart, en %, entre le rapport cours / indice et sa
+moyenne mobile (52 bougies par défaut). Elle oscille autour de 0 : au-dessus, l'actif fait mieux que son marché.
+L'indice est choisi automatiquement selon la place de cotation (`.PA` → CAC 40, `.DE` → DAX, `.L` → FTSE 100…,
+S&P 500 sinon ; BTCUSDT pour la crypto), ou choisi dans les paramètres du panneau (« Comparer à »), éventuellement chez une autre source.
 
 Un indicateur a besoin d'historique avant d'être complet : garder « Historique » au moins égal à la plus
 longue période utilisée (le panneau le signale).
@@ -98,7 +111,7 @@ Yahoo limite l'historique intraday (1m : ~30 jours, 5m à 30m : 60 jours, 1h : 7
 | GET | `/api/providers/{name}/symbols?q=` | Recherche de symboles par nom ou ticker |
 | POST | `/api/sessions` | Crée une session (`provider`, `symbol`, `interval`, `start`, `warmup`, `count`, `initialBalance`, `feeRate`) |
 | POST | `/api/sessions/{id}/step?count=n` | Révèle n bougies, renvoie les exécutions, les nouvelles valeurs d'indicateurs et l'état du compte |
-| PUT | `/api/sessions/{id}/indicators` | Remplace les indicateurs (`id`, `type`, `parameters`, `benchmark`) et renvoie leurs valeurs |
+| PUT | `/api/sessions/{id}/indicators` | Remplace les indicateurs (`id`, `type`, `parameters`, `benchmark`, `benchmarkProvider`, `sourceId`, `sourceLine` pour une moyenne d'un autre indicateur placé avant, ou `sourceLine: "volume"` pour une moyenne du volume) et renvoie leurs valeurs |
 | POST | `/api/sessions/{id}/orders` | Ordre au marché (`side`, `quantity`, `stopLoss`, `takeProfit`) |
 | PUT | `/api/sessions/{id}/stops` | Modifie stop / objectif |
 | POST | `/api/sessions/{id}/close` | Clôture la position à l'ouverture suivante |

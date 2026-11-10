@@ -80,10 +80,8 @@ public sealed class ReplaySession
         if (indicators.Select(i => i.Id).Distinct().Count() != indicators.Count)
             throw new ArgumentException("Chaque indicateur doit avoir un identifiant unique.");
 
-        // Computing once validates every parameter before the session is changed.
-        var visible = VisibleBars.ToList();
-        foreach (var indicator in indicators)
-            IndicatorEngine.Compute(indicator, visible, BenchmarkFor(indicator, benchmarks), _duration);
+        // Computing once validates every parameter and source before the session is changed.
+        ComputeAll(indicators, benchmarks, VisibleBars.ToList());
 
         _indicators = indicators;
         _benchmarks = benchmarks;
@@ -97,15 +95,44 @@ public sealed class ReplaySession
     {
         var visible = VisibleBars.ToList();
         var skip = count is { } n ? Math.Max(0, visible.Count - n) : 0;
-        return _indicators
-            .Select(indicator => new IndicatorValues(indicator.Id,
-                IndicatorEngine.Compute(indicator, visible, BenchmarkFor(indicator, _benchmarks), _duration)
-                    .ToDictionary(line => line.Key, line => line.Value[skip..])))
+        return ComputeAll(_indicators, _benchmarks, visible)
+            .Select(values => values with { Lines = values.Lines.ToDictionary(line => line.Key, line => line.Value[skip..]) })
             .ToList();
     }
 
+    /// <summary>Computes in order, so that a moving average can use an indicator listed before it.</summary>
+    private List<IndicatorValues> ComputeAll(IReadOnlyList<IndicatorDefinition> indicators,
+        IReadOnlyDictionary<string, IReadOnlyList<Bar>> benchmarks, IReadOnlyList<Bar> visible)
+    {
+        var computed = new Dictionary<string, IReadOnlyDictionary<string, decimal?[]>>();
+        var results = new List<IndicatorValues>();
+        foreach (var indicator in indicators)
+        {
+            var lines = indicator switch
+            {
+                { SourceId: not null } => IndicatorEngine.ComputeOnSeries(indicator, SourceValues(indicator, computed)),
+                { SourceLine: IndicatorDefinition.VolumeSource } =>
+                    IndicatorEngine.ComputeOnSeries(indicator, visible.Select(b => (decimal?)b.Volume).ToArray()),
+                _ => IndicatorEngine.Compute(indicator, visible, BenchmarkFor(indicator, benchmarks), _duration),
+            };
+            computed[indicator.Id] = lines;
+            results.Add(new IndicatorValues(indicator.Id, lines));
+        }
+        return results;
+    }
+
+    private static decimal?[] SourceValues(IndicatorDefinition indicator, Dictionary<string, IReadOnlyDictionary<string, decimal?[]>> computed)
+    {
+        if (!computed.TryGetValue(indicator.SourceId!, out var source))
+            throw new ArgumentException($"L'indicateur source « {indicator.SourceId} » doit être placé avant « {indicator.Id} ».");
+        var line = indicator.SourceLine ?? source.Keys.First();
+        return source.TryGetValue(line, out var values)
+            ? values
+            : throw new ArgumentException($"La ligne « {line} » n'existe pas dans l'indicateur « {indicator.SourceId} ».");
+    }
+
     private static IReadOnlyList<Bar>? BenchmarkFor(IndicatorDefinition indicator, IReadOnlyDictionary<string, IReadOnlyList<Bar>> benchmarks) =>
-        indicator.Benchmark is { } symbol && benchmarks.TryGetValue(symbol, out var bars) ? bars : null;
+        indicator.BenchmarkKey is { } key && benchmarks.TryGetValue(key, out var bars) ? bars : null;
 
     public void PlaceMarketOrder(Side side, decimal quantity, decimal? stopLoss, decimal? takeProfit)
     {

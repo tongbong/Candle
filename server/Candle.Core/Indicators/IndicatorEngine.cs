@@ -63,14 +63,13 @@ public static class IndicatorEngine
     }
 
     /// <summary>
-    /// Price relative to the benchmark, rebased to 100 on the first bar, and its moving average:
-    /// a ratio above its average means the asset is outperforming the index.
+    /// Mansfield relative strength: how far the price/benchmark ratio stands above its moving
+    /// average, in percent. It oscillates around 0, positive while the asset outperforms the index.
     /// </summary>
     public static Dictionary<string, decimal?[]> RelativeStrength(
         IReadOnlyList<Bar> bars, IReadOnlyList<Bar> benchmark, TimeSpan interval, int period)
     {
         var ratio = new decimal?[bars.Count];
-        decimal? baseRatio = null;
         var j = -1;
         for (var i = 0; i < bars.Count; i++)
         {
@@ -79,23 +78,68 @@ public static class IndicatorEngine
             var end = bars[i].Time + interval;
             while (j + 1 < benchmark.Count && benchmark[j + 1].Time < end)
                 j++;
-            if (j < 0 || benchmark[j].Close == 0)
-                continue;
-
-            var raw = bars[i].Close / benchmark[j].Close;
-            baseRatio ??= raw;
-            ratio[i] = Math.Round(raw / baseRatio.Value * 100m, 6);
+            if (j >= 0 && benchmark[j].Close != 0)
+                ratio[i] = bars[i].Close / benchmark[j].Close;
         }
 
-        var average = new decimal?[bars.Count];
-        for (var i = period - 1; i < bars.Count; i++)
+        var average = SimpleMovingAverage(ratio, period);
+        var value = ratio.Select((r, i) => r is { } x && average[i] is { } a && a != 0
+            ? Math.Round((x / a - 1m) * 100m, 6)
+            : (decimal?)null).ToArray();
+        return new Dictionary<string, decimal?[]> { ["value"] = value };
+    }
+
+    /// <summary>A moving average applied to another indicator's line rather than to prices.</summary>
+    public static Dictionary<string, decimal?[]> ComputeOnSeries(IndicatorDefinition definition, decimal?[] source) =>
+        definition.Type switch
         {
-            var window = ratio.Skip(i - period + 1).Take(period).ToList();
-            if (window.All(v => v.HasValue))
-                average[i] = Math.Round(window.Sum()!.Value / period, 6);
-        }
+            IndicatorType.Sma => new() { ["value"] = SimpleMovingAverage(source, definition.Period("period", 20)) },
+            IndicatorType.Ema => new() { ["value"] = ExponentialMovingAverage(source, definition.Period("period", 20)) },
+            _ => throw new ArgumentException("Seules les moyennes mobiles peuvent s'appliquer à un autre indicateur."),
+        };
 
-        return new Dictionary<string, decimal?[]> { ["ratio"] = ratio, ["average"] = average };
+    /// <summary>Average of the last <paramref name="period"/> values, null unless all of them are known.</summary>
+    public static decimal?[] SimpleMovingAverage(decimal?[] values, int period)
+    {
+        var result = new decimal?[values.Length];
+        decimal sum = 0;
+        var known = 0;
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (values[i] is { } v) { sum += v; known++; }
+            if (i >= period && values[i - period] is { } old) { sum -= old; known--; }
+            if (i >= period - 1 && known == period)
+                result[i] = Math.Round(sum / period, 10);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// EMA seeded with the simple average of the first <paramref name="period"/> known values;
+    /// a gap in the source restarts it.
+    /// </summary>
+    public static decimal?[] ExponentialMovingAverage(decimal?[] values, int period)
+    {
+        var result = new decimal?[values.Length];
+        var k = 2m / (period + 1);
+        decimal? ema = null;
+        var run = 0;
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (values[i] is not { } v)
+            {
+                ema = null;
+                run = 0;
+                continue;
+            }
+            run++;
+            if (ema is { } previous)
+                ema = previous + k * (v - previous);
+            else if (run == period)
+                ema = values.Skip(i - period + 1).Take(period).Sum() / period;
+            result[i] = ema is { } e ? Math.Round(e, 10) : null;
+        }
+        return result;
     }
 
     private static Dictionary<string, decimal?[]> Lines(params (string Name, IEnumerable<decimal?> Values)[] lines) =>
