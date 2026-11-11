@@ -488,3 +488,18 @@
 .candle-tooltip-value {
     font-variant-numeric: tabular-nums;
 }
+
+/* ---- Drawings ---------------------------------------------------------------------------- */
+
+.candle-drawing-tool.candle-active {
+    background: var(--theia-button-background);
+    color: var(--theia-button-foreground);
+}
+
+.candle-drawing-mode canvas {
+    cursor: crosshair !important;
+}
+
+.candle-drawing-hover canvas {
+    cursor: pointer !important;
+}

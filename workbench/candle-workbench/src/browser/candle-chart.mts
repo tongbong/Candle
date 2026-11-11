@@ -1,10 +1,11 @@
 import {
     CandlestickSeries, createChart, createSeriesMarkers, HistogramSeries, IChartApi, IPriceLine, ISeriesApi,
-    ISeriesMarkersPluginApi, LineSeries, LineStyle as ChartLineStyle, LineWidth, MouseEventParams, PriceFormat, SeriesMarker,
+    ISeriesMarkersPluginApi, LineSeries, LineStyle as ChartLineStyle, LineWidth, Logical, MouseEventParams, PriceFormat, SeriesMarker,
     SeriesType, TickMarkType, Time, UTCTimestamp
 } from 'lightweight-charts';
 import { Disposable } from '@theia/core/lib/common/disposable';
 import { Bar, IndicatorValues, TradingEvent } from './candle-api.js';
+import { Drawing, DrawingKind, DrawingPoint, DrawingsPrimitive, newDrawing } from './drawings.mjs';
 import { ChartLayout, kindOf, LayoutItem, LineDash, LineDef, lineStyle, LineStyle, PaneLayout } from './indicators.js';
 
 export const UP_COLOR = '#26a69a';
@@ -37,6 +38,10 @@ export interface PriceLevel {
 export interface CandleChartCallbacks {
     /** The ⚙ button of a pane legend was clicked; the index is the pane's position in the layout. */
     onConfigurePane(layoutIndex: number): void;
+    /** Lines were drawn, moved or deleted. */
+    onDrawingsChange(drawings: Drawing[]): void;
+    /** The drawing tool was used up or cancelled. */
+    onDrawingToolChange(tool: DrawingKind | undefined): void;
 }
 
 interface RenderedItem {
@@ -50,11 +55,29 @@ interface RenderedItem {
 
 interface RenderedPane {
     layoutIndex: number;
+    paneId: string;
     /** Index of the pane in the chart, which skips layout panes left without series. */
     chartIndex: number;
     items: RenderedItem[];
     legend: HTMLElement;
+    /** Lines drawn by the trader, missing when the pane has no series to attach them to. */
+    drawings?: DrawingsPrimitive;
 }
+
+/** A drawing moved with the mouse. */
+interface DrawingDrag {
+    drawing: Drawing;
+    pane: RenderedPane;
+    /** Point of a trend line being moved; the whole line moves when undefined. */
+    handle?: number;
+    start: { x: number, y: number };
+    original: DrawingPoint[];
+    /** A trend line just started: a click leaves its end following the mouse until the next click. */
+    creating?: boolean;
+}
+
+/** Bars over which the spacing of future times is averaged. */
+const SPACING_BARS = 20;
 
 /** Candlestick + volume chart with indicator panes, backed by lightweight-charts. */
 export class CandleChart implements Disposable {
@@ -71,7 +94,8 @@ export class CandleChart implements Disposable {
     /** Horizontal lines, with the series they are attached to. */
     protected levelLines: { series: ISeriesApi<SeriesType>, line: IPriceLine }[] = [];
     protected panes: RenderedPane[] = [];
-    protected priceFormat: PriceFormat = { type: 'price', precision: 2, minMove: 0.01 };
+    /** Decimals of the prices, from their magnitude. */
+    protected pricePrecision = 2;
     protected title = '';
 
     protected bars: Bar[] = [];
@@ -79,11 +103,18 @@ export class CandleChart implements Disposable {
     /** Latest value of every indicator series, shown when the mouse is not over the chart. */
     protected lastValues = new Map<ISeriesApi<SeriesType>, number | undefined>();
 
+    protected drawings: Drawing[] = [];
+    protected selectedDrawingId?: string;
+    protected drawingTool?: DrawingKind;
+    protected drag?: DrawingDrag;
+    /** Trend line whose second point follows the mouse. */
+    protected pendingTrend?: { drawing: Drawing, pane: RenderedPane };
+
     constructor(protected readonly container: HTMLElement, protected readonly callbacks: CandleChartCallbacks) {
         this.chart = createChart(container, {
             autoSize: true,
             // Daily and weekly bars only: labelled with their date, without time.
-            timeScale: { timeVisible: false, rightOffset: RIGHT_OFFSET,tickMarkFormatter: dayTickMark },
+            timeScale: { timeVisible: false, rightOffset: RIGHT_OFFSET, tickMarkFormatter: dayTickMark },
             crosshair: { mode: 0 },
             localization: { locale: 'fr-FR', timeFormatter: (time: Time) => formatBarTime(time as number) }
         });
@@ -106,6 +137,10 @@ export class CandleChart implements Disposable {
         container.appendChild(this.tooltip);
         container.addEventListener('pointermove', this.onPointerMove);
         container.addEventListener('pointerleave', this.onPointerLeave);
+        // Captured before the chart's own handlers, so that grabbing a line does not scroll the chart.
+        container.addEventListener('mousedown', this.onMouseDown, true);
+        container.addEventListener('mousemove', this.onMouseMove);
+        container.addEventListener('contextmenu', this.onContextMenu);
         this.resizeObserver = new ResizeObserver(() => this.positionLegends());
         this.resizeObserver.observe(container);
         this.applyTheme();
@@ -113,12 +148,11 @@ export class CandleChart implements Disposable {
 
     /** @param title shown at the start of the price pane legend */
     setBars(bars: Bar[], title: string): void {
-        const precision = pricePrecision(bars.at(-1)?.close ?? 1);
-        this.priceFormat = { type: 'price', precision, minMove: 10 ** -precision };
+        this.pricePrecision = pricePrecision(bars.at(-1)?.close ?? 1);
         this.title = title;
         this.bars = [...bars];
         this.barIndex = new Map(bars.map((b, i) => [b.time, i]));
-        this.candles.applyOptions({ priceFormat: this.priceFormat });
+        this.candles.applyOptions({ priceFormat: frenchFormat(this.pricePrecision) });
         this.candles.setData(bars.map(toCandle));
         this.volume.setData(bars.map(toVolume));
         this.markers.setMarkers([]);
@@ -156,11 +190,15 @@ export class CandleChart implements Disposable {
             const items = pane.items.filter(i => i.type !== 'hline').map(item => this.renderItem(item, index, labels[item.id] ?? '',
                 pane.items.find(i => i.id === item.source?.id)?.type === 'macd'));
             const anchor = index === 0 ? this.candles : Object.values(items[0]?.series ?? {})[0];
+            let drawings: DrawingsPrimitive | undefined;
             if (anchor) {
                 this.addLevels(pane, anchor);
+                drawings = new DrawingsPrimitive(time => this.timeToX(time));
+                anchor.attachPrimitive(drawings);
             }
-            this.panes.push({ layoutIndex, chartIndex: index, items, legend: this.createLegend(layoutIndex) });
+            this.panes.push({ layoutIndex, paneId: pane.id, chartIndex: index, items, legend: this.createLegend(layoutIndex), drawings });
         });
+        this.refreshDrawings();
         this.chart.panes().forEach((p, index) => p.setStretchFactor(index === 0 ? MAIN_PANE_STRETCH : 1));
 
         for (const value of values) {
@@ -240,8 +278,269 @@ export class CandleChart implements Disposable {
         this.resizeObserver.disconnect();
         this.container.removeEventListener('pointermove', this.onPointerMove);
         this.container.removeEventListener('pointerleave', this.onPointerLeave);
+        this.container.removeEventListener('mousedown', this.onMouseDown, true);
+        this.container.removeEventListener('mousemove', this.onMouseMove);
+        this.container.removeEventListener('contextmenu', this.onContextMenu);
+        this.endDrag();
         this.chart.unsubscribeCrosshairMove(this.onCrosshairMove);
         this.chart.remove();
+    }
+
+    // ---- Drawings -------------------------------------------------------------------------------
+
+    /** Shows the drawings of the symbol; those of panes not in the layout are kept but hidden. */
+    setDrawings(drawings: Drawing[]): void {
+        this.cancelPendingTrend();
+        this.drawings = structuredClone(drawings);
+        this.selectedDrawingId = undefined;
+        this.refreshDrawings();
+    }
+
+    /** The next click in a pane starts a line; undefined goes back to selecting and moving lines. */
+    setDrawingTool(tool: DrawingKind | undefined): void {
+        this.cancelPendingTrend();
+        this.drawingTool = tool;
+        this.container.classList.toggle('candle-drawing-mode', !!tool);
+    }
+
+    /** @returns whether a drawing was selected */
+    deleteSelectedDrawing(): boolean {
+        const selected = this.drawings.find(d => d.id === this.selectedDrawingId);
+        if (selected) {
+            this.removeDrawing(selected);
+        }
+        return !!selected;
+    }
+
+    protected removeDrawing(drawing: Drawing): void {
+        this.drawings = this.drawings.filter(d => d !== drawing);
+        this.selectedDrawingId = undefined;
+        this.refreshDrawings();
+        this.callbacks.onDrawingsChange(structuredClone(this.drawings));
+    }
+
+    protected refreshDrawings(): void {
+        for (const pane of this.panes) {
+            pane.drawings?.setDrawings(this.drawings.filter(d => d.paneId === pane.paneId), this.selectedDrawingId);
+        }
+    }
+
+    protected cancelPendingTrend(): void {
+        if (this.pendingTrend) {
+            this.drawings = this.drawings.filter(d => d !== this.pendingTrend!.drawing);
+            this.pendingTrend = undefined;
+            this.refreshDrawings();
+        }
+    }
+
+    protected readonly onMouseDown = (event: MouseEvent): void => {
+        if (event.button !== 0 || (event.target as HTMLElement).tagName !== 'CANVAS') {
+            return;
+        }
+        if (this.pendingTrend) {
+            // Second click of a trend line.
+            this.finishTrend();
+            event.stopPropagation();
+            return;
+        }
+        const at = this.paneAt(event);
+        const primitive = at?.pane.drawings;
+        if (!at || !primitive) {
+            return;
+        }
+        const start = { x: at.x, y: at.y };
+        if (this.drawingTool) {
+            const price = primitive.priceAt(at.y);
+            if (price === undefined) {
+                return;
+            }
+            const drawing = newDrawing(this.drawingTool, at.pane.paneId, { time: this.xToTime(at.x), price });
+            this.drawings.push(drawing);
+            this.selectedDrawingId = drawing.id;
+            if (drawing.kind === 'trend') {
+                this.pendingTrend = { drawing, pane: at.pane };
+                this.drag = { drawing, pane: at.pane, handle: 1, start, original: [], creating: true };
+            } else {
+                this.drag = { drawing, pane: at.pane, start, original: [] };
+                this.useTool();
+            }
+        } else {
+            const hit = primitive.drawingAt(at.x, at.y);
+            this.selectedDrawingId = hit?.drawing.id;
+            this.refreshDrawings();
+            if (!hit) {
+                return;
+            }
+            this.drag = { drawing: hit.drawing, pane: at.pane, handle: hit.handle, start, original: structuredClone(hit.drawing.points) };
+        }
+        this.refreshDrawings();
+        event.preventDefault();
+        event.stopPropagation();
+        window.addEventListener('mousemove', this.onDragMove);
+        window.addEventListener('mouseup', this.onDragEnd);
+    };
+
+    /** Follows the mouse with a trend line's end between its two clicks, and shows what can be grabbed. */
+    protected readonly onMouseMove = (event: MouseEvent): void => {
+        if (this.drag) {
+            return;
+        }
+        if (this.pendingTrend) {
+            this.moveDrawing({ ...this.pendingTrend, handle: 1, start: { x: 0, y: 0 }, original: [] }, event);
+            return;
+        }
+        const at = this.paneAt(event);
+        const hovering = !this.drawingTool && !!at && !!at.pane.drawings?.drawingAt(at.x, at.y);
+        this.container.classList.toggle('candle-drawing-hover', hovering);
+    };
+
+    protected readonly onDragMove = (event: MouseEvent): void => {
+        if (this.drag) {
+            this.moveDrawing(this.drag, event);
+        }
+    };
+
+    protected readonly onDragEnd = (event: MouseEvent): void => {
+        const drag = this.drag;
+        this.endDrag();
+        if (!drag) {
+            return;
+        }
+        if (drag.creating) {
+            const end = this.pointIn(drag.pane, event);
+            // A simple click: the end keeps following the mouse until the next click.
+            if (Math.hypot(end.x - drag.start.x, end.y - drag.start.y) >= 4) {
+                this.finishTrend();
+            }
+            return;
+        }
+        this.callbacks.onDrawingsChange(structuredClone(this.drawings));
+    };
+
+    protected endDrag(): void {
+        this.drag = undefined;
+        window.removeEventListener('mousemove', this.onDragMove);
+        window.removeEventListener('mouseup', this.onDragEnd);
+    }
+
+    protected finishTrend(): void {
+        this.pendingTrend = undefined;
+        this.useTool();
+        this.callbacks.onDrawingsChange(structuredClone(this.drawings));
+    }
+
+    /** One line per use of a tool, as in most charting software. */
+    protected useTool(): void {
+        this.setDrawingTool(undefined);
+        this.callbacks.onDrawingToolChange(undefined);
+    }
+
+    protected moveDrawing(drag: DrawingDrag, event: MouseEvent): void {
+        const { x, y } = this.pointIn(drag.pane, event);
+        const primitive = drag.pane.drawings!;
+        const price = primitive.priceAt(y);
+        if (price === undefined) {
+            return;
+        }
+        const drawing = drag.drawing;
+        if (drawing.kind === 'horizontal') {
+            drawing.points[0].price = price;
+        } else if (drag.handle !== undefined) {
+            drawing.points[drag.handle] = { time: this.xToTime(x), price };
+        } else {
+            const startPrice = primitive.priceAt(drag.start.y) ?? price;
+            const timeScale = this.chart.timeScale();
+            const shift = Math.round((timeScale.coordinateToLogical(x) ?? 0) - (timeScale.coordinateToLogical(drag.start.x) ?? 0));
+            drawing.points = drag.original.map(p => ({ time: this.shiftTime(p.time, shift), price: p.price + price - startPrice }));
+        }
+        this.refreshDrawings();
+    }
+
+    protected readonly onContextMenu = (event: MouseEvent): void => {
+        const at = this.paneAt(event);
+        const hit = at && at.pane.drawings?.drawingAt(at.x, at.y);
+        if (hit) {
+            event.preventDefault();
+            this.removeDrawing(hit.drawing);
+        }
+    };
+
+    /** The pane under the mouse, with the mouse position in it; undefined over the price axis. */
+    protected paneAt(event: MouseEvent): { pane: RenderedPane, x: number, y: number } | undefined {
+        for (const pane of this.panes) {
+            const { x, y } = this.pointIn(pane, event);
+            const height = this.chart.panes()[pane.chartIndex]?.getHTMLElement()?.clientHeight ?? 0;
+            if (y >= 0 && y < height && x >= 0 && x < this.chart.timeScale().width()) {
+                return { pane, x, y };
+            }
+        }
+        return undefined;
+    }
+
+    protected pointIn(pane: RenderedPane, event: MouseEvent): { x: number, y: number } {
+        const top = this.chart.panes()[pane.chartIndex]?.getHTMLElement()?.getBoundingClientRect().top ?? 0;
+        return { x: event.clientX - this.container.getBoundingClientRect().left, y: event.clientY - top };
+    }
+
+    // ---- Time coordinates ------------------------------------------------------------------------
+    // Drawings keep times rather than bar indexes, which change with the interval and the history
+    // loaded. Times between bars are interpolated, those beyond them extrapolated.
+
+    protected timeToX(time: number): number | null {
+        const logical = this.timeToLogical(time);
+        return logical === undefined ? null : this.chart.timeScale().logicalToCoordinate(logical as Logical);
+    }
+
+    /** Time of the bar nearest to a position, or of a future bar right of the last one. */
+    protected xToTime(x: number): number {
+        return this.logicalToTime(Math.round(this.chart.timeScale().coordinateToLogical(x) ?? this.bars.length - 1));
+    }
+
+    protected shiftTime(time: number, bars: number): number {
+        return this.logicalToTime(Math.round(this.timeToLogical(time) ?? 0) + bars);
+    }
+
+    protected timeToLogical(time: number): number | undefined {
+        const bars = this.bars;
+        const last = bars.length - 1;
+        if (last < 0) {
+            return undefined;
+        }
+        if (time <= bars[0].time) {
+            return (time - bars[0].time) / this.barSpacing;
+        }
+        if (time >= bars[last].time) {
+            return last + (time - bars[last].time) / this.barSpacing;
+        }
+        let low = 0;
+        let high = last;
+        while (high - low > 1) {
+            const middle = (low + high) >> 1;
+            if (bars[middle].time <= time) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        return low + (time - bars[low].time) / (bars[high].time - bars[low].time);
+    }
+
+    protected logicalToTime(index: number): number {
+        const last = this.bars.length - 1;
+        if (index < 0) {
+            return this.bars[0].time + index * this.barSpacing;
+        }
+        if (index > last) {
+            return this.bars[last].time + (index - last) * this.barSpacing;
+        }
+        return this.bars[index].time;
+    }
+
+    /** Average seconds between recent bars, for times beyond the loaded ones. */
+    protected get barSpacing(): number {
+        const last = this.bars.length - 1;
+        const from = Math.max(0, last - SPACING_BARS);
+        return last > from ? (this.bars[last].time - this.bars[from].time) / (last - from) : 86400;
     }
 
     // ---- Series ---------------------------------------------------------------------------------
@@ -266,7 +565,8 @@ export class CandleChart implements Disposable {
         }
         // Indicators in price units share the price pane's precision; oscillators use 2 decimals.
         const priceUnits = paneIndex === 0 || item.type === 'macd' || onPriceUnits;
-        const priceFormat: PriceFormat = priceUnits ? this.priceFormat : { type: 'price', precision: 2, minMove: 0.01 };
+        const precision = priceUnits ? this.pricePrecision : 2;
+        const priceFormat = frenchFormat(precision);
         const series: Record<string, ISeriesApi<SeriesType>> = {};
         for (const def of kind.lines) {
             const style = lineStyle(item, def);
@@ -285,7 +585,7 @@ export class CandleChart implements Disposable {
                     priceFormat
                 }, paneIndex);
         }
-        return { item, label, series, precision: priceFormat.type === 'price' ? priceFormat.precision ?? 2 : 2 };
+        return { item, label, series, precision };
     }
 
     protected addLevels(pane: PaneLayout, anchor: ISeriesApi<SeriesType>): void {
@@ -306,6 +606,8 @@ export class CandleChart implements Disposable {
     }
 
     protected clearLayout(): void {
+        this.cancelPendingTrend();
+        this.panes.filter(p => p.chartIndex === 0 && p.drawings).forEach(p => this.candles.detachPrimitive(p.drawings!));
         // Lines on the candles must go explicitly; those on removed series go with them.
         this.levelLines.filter(l => l.series === this.candles).forEach(l => this.candles.removePriceLine(l.line));
         this.levelLines = [];
@@ -404,10 +706,6 @@ export class CandleChart implements Disposable {
         this.tooltip.style.top = `${Math.max(0, top)}px`;
     }
 
-    protected get pricePrecision(): number {
-        return this.priceFormat.type === 'price' ? this.priceFormat.precision ?? 2 : 2;
-    }
-
     protected createLegend(layoutIndex: number): HTMLElement {
         const legend = element('div', 'candle-pane-legend');
         const settings = element('button', 'candle-pane-settings');
@@ -480,9 +778,17 @@ export class CandleChart implements Disposable {
     }
 }
 
-/** Enough decimals for both BTC (60000.00) and forex (1.08450). */
+/** Two decimals from 10 up (stocks, BTC), more below for forex (1.0845) and small coins. */
 export function pricePrecision(price: number): number {
-    return Math.min(8, Math.max(2, Math.ceil(-Math.log10(Math.abs(price) || 1)) + 4));
+    return Math.abs(price) >= 10 ? 2 : Math.min(8, Math.max(2, Math.ceil(-Math.log10(Math.abs(price) || 1)) + 4));
+}
+
+/**
+ * French number format for the price axis: « 1 234,56 ». The default one writes « 28.000 »,
+ * which reads as twenty-eight thousand in French.
+ */
+function frenchFormat(precision: number): PriceFormat {
+    return { type: 'custom', minMove: 10 ** -precision, formatter: (price: number) => formatNumber(price, precision) };
 }
 
 function clampWidth(width: number): LineWidth {

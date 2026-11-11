@@ -104,6 +104,17 @@ plus longue période utilisée (le panneau le signale).
 Les données téléchargées sont mises en cache dans `%LOCALAPPDATA%\candle\cache`.
 Les unités disponibles sont le jour et la semaine.
 
+Les cours Yahoo sont ajustés des divisions d'actions : Apple cotait ~109 $ début 2015, soit ~27 $ après la
+division par 4 de 2020.
+
+## Tracés
+
+Sous le graphique, « Horizontale » trace un support ou une résistance au niveau cliqué, et « Oblique » une
+ligne de tendance entre deux clics (ou un glisser), prolongée vers la droite pour voir le cours la croiser
+pendant le replay. Les deux marchent dans tous les panneaux. Cliquer une ligne la sélectionne, la glisser la
+déplace (ou déplace l'extrémité saisie) ; clic droit ou Suppr l'efface, Échap annule l'outil.
+Les tracés sont enregistrés par symbole, quelles que soient l'unité et la date de départ.
+
 ## API
 
 | Méthode | Route | Rôle |
