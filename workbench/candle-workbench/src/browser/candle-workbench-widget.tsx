@@ -6,7 +6,7 @@ import { Message } from '@theia/core/shared/@lumino/messaging';
 import { StorageService } from '@theia/core/lib/browser/storage-service';
 import { Account, Bar, CandleApi, ProviderInfo, Side, Trade, TradingEvent } from './candle-api';
 import { CandleChart, DOWN_COLOR, formatBarTime, PriceLevel, pricePrecision, UP_COLOR } from './candle-chart.mjs';
-import { Drawing, DrawingKind, isDrawingList } from './drawings.mjs';
+import { ChartTool, Drawing, isDrawingList } from './drawings.mjs';
 import {
     ChartLayout, DEFAULT_LAYOUT, isChartLayout, ItemType, kindOf, layoutLabels, newPane, PANE_TYPES, PaneLayout, toDefinitions
 } from './indicators';
@@ -51,9 +51,19 @@ const LAYOUT_STORAGE_KEY = 'candle.chart-layout';
 /** Lines drawn on the charts, by symbol. */
 const DRAWINGS_STORAGE_KEY = 'candle.drawings';
 
-const DRAWING_TOOLS: { kind: DrawingKind, label: string, title: string }[] = [
-    { kind: 'horizontal', label: '― Horizontale', title: 'Support ou résistance : cliquez au niveau voulu, dans n\'importe quel panneau' },
-    { kind: 'trend', label: '╱ Oblique', title: 'Ligne de tendance : cliquez sur deux points ; elle se prolonge vers la droite' }
+const MOVE_HINT = 'Glisser pour déplacer, clic droit ou Suppr pour effacer.';
+
+const CHART_TOOLS: { kind: ChartTool, label: string, title: string }[] = [
+    {
+        kind: 'horizontal', label: '― Horizontale',
+        title: `Support ou résistance : cliquez au niveau voulu, dans n'importe quel panneau. ${MOVE_HINT}`
+    },
+    { kind: 'trend', label: '╱ Oblique', title: `Ligne de tendance : cliquez sur deux points ; elle se prolonge vers la droite. ${MOVE_HINT}` },
+    {
+        kind: 'measure', label: '↕ Règle',
+        title: 'Mesure un mouvement en prix, en % et en durée : glissez entre deux points, ou cliquez deux fois. '
+            + 'Raccourci : Maj + glisser. Échap ou un clic l\'efface.'
+    }
 ];
 
 const PROVIDER_LABELS: Record<string, string> = { yahoo: 'Yahoo Finance', binance: 'Binance' };
@@ -127,7 +137,7 @@ export class CandleWorkbenchWidget extends ReactWidget {
     /** Supports, resistances and trend lines, by symbol (see {@link drawingsKey}), saved between launches. */
     protected drawingsBySymbol: Record<string, Drawing[]> = {};
     /** Tool used by the next click on the chart. */
-    protected drawingTool?: DrawingKind;
+    protected drawingTool?: ChartTool;
 
     @postConstruct()
     protected init(): void {
@@ -315,7 +325,7 @@ export class CandleWorkbenchWidget extends ReactWidget {
         }
     }
 
-    protected selectDrawingTool(tool: DrawingKind | undefined): void {
+    protected selectDrawingTool(tool: ChartTool | undefined): void {
         this.drawingTool = tool;
         this.chart?.setDrawingTool(tool);
         this.update();
@@ -451,6 +461,8 @@ export class CandleWorkbenchWidget extends ReactWidget {
             this.closePaneSettings();
         } else if (event.key === 'Escape' && this.drawingTool) {
             this.selectDrawingTool(undefined);
+        } else if (event.key === 'Escape' && this.chart?.clearMeasure()) {
+            // Removed the ruler.
         } else if ((event.key === 'Delete' || event.key === 'Backspace') && this.chart?.deleteSelectedDrawing()) {
             // Deleted the selected line.
         } else if (event.key === 'ArrowRight') {
@@ -611,9 +623,9 @@ export class CandleWorkbenchWidget extends ReactWidget {
                 onChange={e => { this.speedMs = Number(e.target.value); this.update(); }}>
                 {SPEEDS.map(s => <option key={s.ms} value={s.ms}>{s.label} / bougie</option>)}
             </select>
-            {DRAWING_TOOLS.map(tool => <button key={tool.kind} disabled={!this.session}
+            {CHART_TOOLS.map(tool => <button key={tool.kind} disabled={!this.session}
                 className={`theia-button secondary candle-drawing-tool${this.drawingTool === tool.kind ? ' candle-active' : ''}`}
-                title={`${tool.title}. Glisser pour déplacer, clic droit ou Suppr pour effacer.`}
+                title={tool.title}
                 onClick={() => this.selectDrawingTool(this.drawingTool === tool.kind ? undefined : tool.kind)}>{tool.label}</button>)}
             <span className='candle-spacer' />
             {this.session && this.lastBar && <span className='candle-muted'>

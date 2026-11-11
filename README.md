@@ -115,6 +115,9 @@ pendant le replay. Les deux marchent dans tous les panneaux. Cliquer une ligne l
 déplace (ou déplace l'extrémité saisie) ; clic droit ou Suppr l'efface, Échap annule l'outil.
 Les tracés sont enregistrés par symbole, quelles que soient l'unité et la date de départ.
 
+« Règle » mesure un mouvement : glissez entre deux points (ou Maj + glisser à tout moment) pour voir l'écart
+en prix et en %, le nombre de bougies et de jours. La mesure reste affichée jusqu'au clic suivant ou Échap.
+
 ## API
 
 | Méthode | Route | Rôle |

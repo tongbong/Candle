@@ -5,7 +5,7 @@ import {
 } from 'lightweight-charts';
 import { Disposable } from '@theia/core/lib/common/disposable';
 import { Bar, IndicatorValues, TradingEvent } from './candle-api.js';
-import { Drawing, DrawingKind, DrawingPoint, DrawingsPrimitive, newDrawing } from './drawings.mjs';
+import { ChartTool, Drawing, DrawingPoint, DrawingsPrimitive, Measure, newDrawing } from './drawings.mjs';
 import { ChartLayout, kindOf, LayoutItem, LineDash, LineDef, lineStyle, LineStyle, PaneLayout } from './indicators.js';
 
 export const UP_COLOR = '#26a69a';
@@ -41,7 +41,7 @@ export interface CandleChartCallbacks {
     /** Lines were drawn, moved or deleted. */
     onDrawingsChange(drawings: Drawing[]): void;
     /** The drawing tool was used up or cancelled. */
-    onDrawingToolChange(tool: DrawingKind | undefined): void;
+    onDrawingToolChange(tool: ChartTool | undefined): void;
 }
 
 interface RenderedItem {
@@ -105,10 +105,14 @@ export class CandleChart implements Disposable {
 
     protected drawings: Drawing[] = [];
     protected selectedDrawingId?: string;
-    protected drawingTool?: DrawingKind;
+    protected drawingTool?: ChartTool;
     protected drag?: DrawingDrag;
     /** Trend line whose second point follows the mouse. */
     protected pendingTrend?: { drawing: Drawing, pane: RenderedPane };
+    /** Ruler being drawn: its end follows the mouse while dragging, or until the next click. */
+    protected measuring?: { pane: RenderedPane, from: DrawingPoint, start: { x: number, y: number }, dragging: boolean };
+    /** Pane showing the ruler, which stays until the next click. */
+    protected measuredPane?: RenderedPane;
 
     constructor(protected readonly container: HTMLElement, protected readonly callbacks: CandleChartCallbacks) {
         this.chart = createChart(container, {
@@ -297,7 +301,7 @@ export class CandleChart implements Disposable {
     }
 
     /** The next click in a pane starts a line; undefined goes back to selecting and moving lines. */
-    setDrawingTool(tool: DrawingKind | undefined): void {
+    setDrawingTool(tool: ChartTool | undefined): void {
         this.cancelPendingTrend();
         this.drawingTool = tool;
         this.container.classList.toggle('candle-drawing-mode', !!tool);
@@ -310,6 +314,14 @@ export class CandleChart implements Disposable {
             this.removeDrawing(selected);
         }
         return !!selected;
+    }
+
+    /** @returns whether a ruler was shown */
+    clearMeasure(): boolean {
+        const pane = this.measuredPane;
+        pane?.drawings?.setMeasure(undefined);
+        this.measuredPane = this.measuring = undefined;
+        return !!pane;
     }
 
     protected removeDrawing(drawing: Drawing): void {
@@ -343,13 +355,31 @@ export class CandleChart implements Disposable {
             event.stopPropagation();
             return;
         }
+        if (this.measuring) {
+            // Second click of the ruler, which stays until the next click.
+            this.measuring = undefined;
+            event.stopPropagation();
+            return;
+        }
+        this.clearMeasure();
         const at = this.paneAt(event);
         const primitive = at?.pane.drawings;
         if (!at || !primitive) {
             return;
         }
         const start = { x: at.x, y: at.y };
-        if (this.drawingTool) {
+        if (this.drawingTool === 'measure' || event.shiftKey) {
+            const price = primitive.priceAt(at.y);
+            if (price === undefined) {
+                return;
+            }
+            this.measuring = { pane: at.pane, from: { time: this.xToTime(at.x), price }, start, dragging: true };
+            this.measuredPane = at.pane;
+            this.updateMeasure(event);
+            if (this.drawingTool === 'measure') {
+                this.useTool();
+            }
+        } else if (this.drawingTool) {
             const price = primitive.priceAt(at.y);
             if (price === undefined) {
                 return;
@@ -382,6 +412,10 @@ export class CandleChart implements Disposable {
 
     /** Follows the mouse with a trend line's end between its two clicks, and shows what can be grabbed. */
     protected readonly onMouseMove = (event: MouseEvent): void => {
+        if (this.measuring) {
+            this.updateMeasure(event);
+            return;
+        }
         if (this.drag) {
             return;
         }
@@ -395,7 +429,9 @@ export class CandleChart implements Disposable {
     };
 
     protected readonly onDragMove = (event: MouseEvent): void => {
-        if (this.drag) {
+        if (this.measuring) {
+            this.updateMeasure(event);
+        } else if (this.drag) {
             this.moveDrawing(this.drag, event);
         }
     };
@@ -403,6 +439,15 @@ export class CandleChart implements Disposable {
     protected readonly onDragEnd = (event: MouseEvent): void => {
         const drag = this.drag;
         this.endDrag();
+        if (this.measuring?.dragging) {
+            const end = this.pointIn(this.measuring.pane, event);
+            this.measuring.dragging = false;
+            // A simple click: the end keeps following the mouse until the next click.
+            if (Math.hypot(end.x - this.measuring.start.x, end.y - this.measuring.start.y) >= 4) {
+                this.measuring = undefined;
+            }
+            return;
+        }
         if (!drag) {
             return;
         }
@@ -433,6 +478,32 @@ export class CandleChart implements Disposable {
     protected useTool(): void {
         this.setDrawingTool(undefined);
         this.callbacks.onDrawingToolChange(undefined);
+    }
+
+    protected updateMeasure(event: MouseEvent): void {
+        const { pane, from } = this.measuring!;
+        const y = this.pointIn(pane, event).y;
+        const price = pane.drawings?.priceAt(y);
+        if (price !== undefined) {
+            pane.drawings!.setMeasure(this.measureOf(pane, from, { time: this.xToTime(this.pointIn(pane, event).x), price }));
+        }
+    }
+
+    /** « +1,23 (+4,56 %) » and « 12 bougies · 17 j »; percentages only make sense for prices. */
+    protected measureOf(pane: RenderedPane, from: DrawingPoint, to: DrawingPoint): Measure {
+        const change = to.price - from.price;
+        const sign = change >= 0 ? '+' : '';
+        const precision = pane.layoutIndex === 0 ? this.pricePrecision : 2;
+        let first = `${sign}${formatNumber(change, precision)}`;
+        if (pane.layoutIndex === 0 && from.price) {
+            first += ` (${sign}${formatNumber(change / from.price * 100, 2)} %)`;
+        }
+        const bars = Math.abs(Math.round((this.timeToLogical(to.time) ?? 0) - (this.timeToLogical(from.time) ?? 0)));
+        const days = Math.round(Math.abs(to.time - from.time) / 86400);
+        return {
+            from, to, color: change >= 0 ? UP_COLOR : DOWN_COLOR,
+            label: [first, `${bars} bougie${bars > 1 ? 's' : ''} · ${days} j`]
+        };
     }
 
     protected moveDrawing(drag: DrawingDrag, event: MouseEvent): void {
@@ -606,6 +677,7 @@ export class CandleChart implements Disposable {
     }
 
     protected clearLayout(): void {
+        this.clearMeasure();
         this.cancelPendingTrend();
         this.panes.filter(p => p.chartIndex === 0 && p.drawings).forEach(p => this.candles.detachPrimitive(p.drawings!));
         // Lines on the candles must go explicitly; those on removed series go with them.
@@ -657,7 +729,8 @@ export class CandleChart implements Disposable {
     protected updateTooltip(hover: MouseEventParams<Time> | undefined): void {
         const index = hover ? this.barIndex.get(hover.time as number) : undefined;
         const bar = index === undefined ? undefined : this.bars[index];
-        if (!hover?.point || !this.pointer || !bar) {
+        // Hidden while the ruler is shown, whose label it would cover.
+        if (!hover?.point || !this.pointer || !bar || this.measuredPane) {
             this.tooltip.style.display = 'none';
             return;
         }

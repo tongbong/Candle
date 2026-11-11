@@ -6,6 +6,9 @@ import {
 /** A horizontal line (support, resistance) or a trend line through two points. */
 export type DrawingKind = 'horizontal' | 'trend';
 
+/** What the next click on the chart does: start a line, or measure a move with the ruler. */
+export type ChartTool = DrawingKind | 'measure';
+
 export interface DrawingPoint {
     /** Time of the bar the point is on, which keeps it in place across intervals and sessions. */
     time: number;
@@ -23,6 +26,15 @@ export interface Drawing {
 }
 
 export const DRAWING_COLOR = '#f06292';
+
+/** A move measured with the ruler, shown until the next click. */
+export interface Measure {
+    from: DrawingPoint;
+    to: DrawingPoint;
+    /** Lines of the label. */
+    label: string[];
+    color: string;
+}
 
 export function newDrawing(kind: DrawingKind, paneId: string, point: DrawingPoint): Drawing {
     return {
@@ -71,6 +83,8 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     protected requestUpdate?: () => void;
     protected lines: ScreenLine[] = [];
     protected axisViews: ISeriesPrimitiveAxisView[] = [];
+    protected measure?: Measure;
+    protected measureBox?: { x1: number, y1: number, x2: number, y2: number };
     protected readonly views: IPrimitivePaneView[];
 
     /** @param timeToX x coordinate of a time, also between or beyond the loaded bars */
@@ -93,6 +107,12 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     setDrawings(drawings: Drawing[], selectedId: string | undefined): void {
         this.drawings = drawings;
         this.selectedId = selectedId;
+        this.updateAllViews();
+        this.requestUpdate?.();
+    }
+
+    setMeasure(measure: Measure | undefined): void {
+        this.measure = measure;
         this.updateAllViews();
         this.requestUpdate?.();
     }
@@ -120,8 +140,18 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         const series = this.series;
         const width = this.chart?.timeScale().width() ?? 0;
         this.lines = [];
+        this.measureBox = undefined;
         if (!series) {
             return;
+        }
+        if (this.measure) {
+            const x1 = this.timeToX(this.measure.from.time);
+            const x2 = this.timeToX(this.measure.to.time);
+            const y1 = series.priceToCoordinate(this.measure.from.price);
+            const y2 = series.priceToCoordinate(this.measure.to.price);
+            if (x1 !== null && x2 !== null && y1 !== null && y2 !== null) {
+                this.measureBox = { x1, y1, x2, y2 };
+            }
         }
         for (const drawing of this.drawings) {
             const points = drawing.points.map(p => ({ x: this.timeToX(p.time), y: series.priceToCoordinate(p.price) }));
@@ -176,7 +206,57 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
                 }
             }
         });
+        target.useMediaCoordinateSpace(({ context, mediaSize }) => this.drawMeasure(context, mediaSize.height));
     }
+
+    /** Shaded box between the two points, an arrow from the first to the second, and the label. */
+    protected drawMeasure(context: CanvasRenderingContext2D, height: number): void {
+        const box = this.measureBox;
+        const measure = this.measure;
+        if (!box || !measure) {
+            return;
+        }
+        const left = Math.min(box.x1, box.x2);
+        const top = Math.min(box.y1, box.y2);
+        const width = Math.abs(box.x2 - box.x1);
+        const boxHeight = Math.abs(box.y2 - box.y1);
+        context.fillStyle = withAlpha(measure.color, 0.15);
+        context.fillRect(left, top, width, boxHeight);
+        context.strokeStyle = measure.color;
+        context.lineWidth = 1;
+        context.beginPath();
+        context.moveTo(box.x1, box.y1);
+        context.lineTo(box.x2, box.y2);
+        context.stroke();
+        const angle = Math.atan2(box.y2 - box.y1, box.x2 - box.x1);
+        context.beginPath();
+        for (const side of [-1, 1]) {
+            context.moveTo(box.x2, box.y2);
+            context.lineTo(box.x2 - 8 * Math.cos(angle + side * 0.4), box.y2 - 8 * Math.sin(angle + side * 0.4));
+        }
+        context.stroke();
+
+        context.font = '12px sans-serif';
+        const lineHeight = 16;
+        const padding = 6;
+        const labelWidth = Math.max(...measure.label.map(l => context.measureText(l).width)) + 2 * padding;
+        const labelHeight = measure.label.length * lineHeight + padding;
+        // Beyond the end of the move: above a rise, below a fall, kept inside the pane.
+        const up = box.y2 <= box.y1;
+        const wanted = up ? top - labelHeight - 6 : top + boxHeight + 6;
+        const labelTop = Math.min(Math.max(0, wanted), height - labelHeight);
+        const labelLeft = Math.max(0, left + width / 2 - labelWidth / 2);
+        context.fillStyle = withAlpha(measure.color, 0.9);
+        context.fillRect(labelLeft, labelTop, labelWidth, labelHeight);
+        context.fillStyle = '#ffffff';
+        context.textBaseline = 'top';
+        measure.label.forEach((line, i) => context.fillText(line, labelLeft + padding, labelTop + padding / 2 + 2 + i * lineHeight));
+    }
+}
+
+function withAlpha(hex: string, alpha: number): string {
+    const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+    return match ? `rgba(${parseInt(match[1], 16)}, ${parseInt(match[2], 16)}, ${parseInt(match[3], 16)}, ${alpha})` : hex;
 }
 
 function distanceToSegment(x: number, y: number, { x1, y1, x2, y2 }: ScreenLine): number {
