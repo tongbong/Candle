@@ -52,7 +52,7 @@ Tests : `dotnet test`
 
 1. Choisir la source (Yahoo par défaut, pour actions / indices / forex ; Binance pour la crypto), puis le
    symbole : taper le nom de l'entreprise ou de l'actif (« LVMH », « CAC 40 », « Bitcoin ») et choisir
-   dans la liste (↑ ↓ Entrée). Régler l'unité de temps (hebdo par défaut) et la date de départ.
+   dans la liste (↑ ↓ Entrée). Choisir l'unité (jour ou semaine, semaine par défaut) et la date de départ ; tout l'historique avant cette date est affiché.
    Le bouton **?** tire une date au hasard pour ne pas savoir ce qui va arriver.
 2. **Charger** : l'historique s'affiche jusqu'à la date de départ.
 3. Avancer avec **→** (Maj + → : 10 bougies), **Espace** pour lecture/pause, ou les boutons sous le graphique.
@@ -97,11 +97,12 @@ moyenne mobile (52 bougies par défaut). Elle oscille autour de 0 : au-dessus, l
 L'indice est choisi automatiquement selon la place de cotation (`.PA` → CAC 40, `.DE` → DAX, `.L` → FTSE 100…,
 S&P 500 sinon ; BTCUSDT pour la crypto), ou choisi dans les paramètres du panneau (« Comparer à »), éventuellement chez une autre source.
 
-Un indicateur a besoin d'historique avant d'être complet : garder « Historique » au moins égal à la plus
-longue période utilisée (le panneau le signale).
+Un indicateur a besoin d'historique avant d'être complet. Par défaut, « Historique » est vide et tout
+l'historique disponible avant la date de départ est chargé ; si vous le limitez, gardez-le au moins égal à la
+plus longue période utilisée (le panneau le signale).
 
 Les données téléchargées sont mises en cache dans `%LOCALAPPDATA%\candle\cache`.
-Yahoo limite l'historique intraday (1m : ~30 jours, 5m à 30m : 60 jours, 1h : 730 jours).
+Les unités disponibles sont le jour et la semaine.
 
 ## API
 
@@ -109,7 +110,7 @@ Yahoo limite l'historique intraday (1m : ~30 jours, 5m à 30m : 60 jours, 1h : 7
 |---|---|---|
 | GET | `/api/providers` | Sources et unités de temps disponibles |
 | GET | `/api/providers/{name}/symbols?q=` | Recherche de symboles par nom ou ticker |
-| POST | `/api/sessions` | Crée une session (`provider`, `symbol`, `interval`, `start`, `warmup`, `count`, `initialBalance`, `feeRate`) |
+| POST | `/api/sessions` | Crée une session (`provider`, `symbol`, `interval`, `start`, `warmup` (facultatif : tout l'historique par défaut), `count`, `initialBalance`, `feeRate`) |
 | POST | `/api/sessions/{id}/step?count=n` | Révèle n bougies, renvoie les exécutions, les nouvelles valeurs d'indicateurs et l'état du compte |
 | PUT | `/api/sessions/{id}/indicators` | Remplace les indicateurs (`id`, `type`, `parameters`, `benchmark`, `benchmarkProvider`, `sourceId`, `sourceLine` pour une moyenne d'un autre indicateur placé avant, ou `sourceLine: "volume"` pour une moyenne du volume) et renvoie leurs valeurs |
 | POST | `/api/sessions/{id}/orders` | Ordre au marché (`side`, `quantity`, `stopLoss`, `takeProfit`) |

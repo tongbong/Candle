@@ -11,14 +11,15 @@ public sealed class BinanceProvider(HttpClient http) : IMarketDataProvider
 
     public string Name => "binance";
 
-    public IReadOnlyCollection<string> Intervals => ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"];
+    public IReadOnlyCollection<string> Intervals => ["1d", "1w"];
 
     public double CalendarFactor(string interval) => 1.05;
 
     public async Task<IReadOnlyList<Bar>> GetBarsAsync(string symbol, string interval, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
     {
         var bars = new List<Bar>();
-        var start = from.ToUnixTimeMilliseconds();
+        // Binance rejects times before 1970; its history starts in 2017 anyway.
+        var start = Math.Max(0, from.ToUnixTimeMilliseconds());
         var end = to.ToUnixTimeMilliseconds() - 1;
 
         while (start <= end)

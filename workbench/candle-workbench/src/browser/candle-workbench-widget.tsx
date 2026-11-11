@@ -18,7 +18,7 @@ interface SetupForm {
     /** Display name of the symbol, known when it was picked from the suggestions. */
     symbolName?: string;
     interval: string;
-    /** UTC, formatted for a datetime-local input (yyyy-MM-ddTHH:mm). */
+    /** Formatted for a date input (yyyy-MM-dd). */
     start: string;
     warmup: string;
     count: string;
@@ -70,9 +70,9 @@ const SPEEDS = [
     { label: '0.05 s', ms: 50 }
 ];
 
-const INTERVAL_SECONDS: Record<string, number> = {
-    '1m': 60, '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400, '1d': 86400, '1w': 604800
-};
+const INTERVAL_SECONDS: Record<string, number> = { '1d': 86400, '1w': 604800 };
+
+const INTERVAL_LABELS: Record<string, string> = { '1d': 'Jour', '1w': 'Semaine' };
 
 const EXIT_REASONS: Record<string, string> = {
     manual: 'Manuelle', stopLoss: 'Stop', takeProfit: 'Objectif', endOfData: 'Fin des données'
@@ -91,8 +91,8 @@ export class CandleWorkbenchWidget extends ReactWidget {
     protected chart?: CandleChart;
     protected providers: ProviderInfo[] = [];
     protected setup: SetupForm = {
-        provider: 'yahoo', symbol: 'AAPL', symbolName: 'Apple Inc.', interval: '1w', start: '2015-01-05T00:00',
-        warmup: '200', count: '1000', initialBalance: '10000', feePercent: '0.1'
+        provider: 'yahoo', symbol: 'AAPL', symbolName: 'Apple Inc.', interval: '1w', start: '2015-01-05',
+        warmup: '', count: '1000', initialBalance: '10000', feePercent: '0.1'
     };
     protected ticket: OrderTicket = { quantity: '', stopLoss: '', takeProfit: '', riskPercent: '1' };
 
@@ -179,7 +179,7 @@ export class CandleWorkbenchWidget extends ReactWidget {
     protected async loadSession(): Promise<void> {
         this.stopPlaying();
         await this.run(async () => {
-            const startDate = new Date(this.setup.start + ':00Z');
+            const startDate = new Date(this.setup.start + 'T00:00:00Z');
             if (isNaN(startDate.getTime())) {
                 throw new Error('Date de départ invalide.');
             }
@@ -189,7 +189,7 @@ export class CandleWorkbenchWidget extends ReactWidget {
                 symbol: this.setup.symbol.trim(),
                 interval: this.setup.interval,
                 start: startDate.toISOString(),
-                warmup: requireNumber(this.setup.warmup, 'Historique'),
+                warmup: this.setup.warmup.trim() ? requireNumber(this.setup.warmup, 'Historique') : undefined,
                 count: requireNumber(this.setup.count, 'Bougies'),
                 initialBalance: requireNumber(this.setup.initialBalance, 'Capital'),
                 feeRate: requireNumber(this.setup.feePercent, 'Frais') / 100,
@@ -208,7 +208,7 @@ export class CandleWorkbenchWidget extends ReactWidget {
             this.remainingBars = session.remainingBars;
             this.barTimes = session.bars.map(b => b.time);
             const name = this.setup.symbolName;
-            this.chart?.setBars(session.bars, name ? `${name} (${session.symbol})` : session.symbol, session.interval);
+            this.chart?.setBars(session.bars, name ? `${name} (${session.symbol})` : session.symbol);
             this.chart?.setLayout(this.chartLayout, session.indicators, this.barTimes, layoutLabels(this.chartLayout, session.provider, session.symbol));
             this.applyAccount(session.account);
             this.node.focus();
@@ -361,18 +361,17 @@ export class CandleWorkbenchWidget extends ReactWidget {
 
     protected randomStart(): void {
         const now = Date.now() / 1000;
-        const interval = INTERVAL_SECONDS[this.setup.interval] ?? 3600;
+        const interval = INTERVAL_SECONDS[this.setup.interval] ?? 86400;
         const count = Number(this.setup.count) || 1000;
+        // Leaves some history before the start, even when all of it is loaded.
         const warmup = Number(this.setup.warmup) || 200;
         const isYahoo = this.setup.provider === 'yahoo';
-        const intraday = interval < 86400;
-        const factor = !isYahoo ? 1.1 : intraday ? 6 : 1.6;
-        // Yahoo only keeps a limited intraday history.
-        const historyDays = !isYahoo ? 365 * 7 : !intraday ? 365 * 25 : interval >= 3600 ? 700 : interval > 60 ? 55 : 25;
+        const factor = !isYahoo ? 1.1 : interval < 604800 ? 1.6 : 1.1;
+        const historyDays = isYahoo ? 365 * 25 : 365 * 7;
         const earliest = now - historyDays * 86400 + warmup * interval * factor;
         const latest = now - count * interval * factor;
         const start = latest > earliest ? earliest + Math.random() * (latest - earliest) : latest;
-        this.setup.start = new Date(Math.round(start / interval) * interval * 1000).toISOString().slice(0, 16);
+        this.setup.start = new Date(start * 1000).toISOString().slice(0, 10);
         this.update();
     }
 
@@ -498,12 +497,12 @@ export class CandleWorkbenchWidget extends ReactWidget {
             </Field>
             <Field label='Unité'>
                 <select className='theia-select' value={this.setup.interval} onChange={set('interval')}>
-                    {intervals.map(i => <option key={i} value={i}>{i}</option>)}
+                    {intervals.map(i => <option key={i} value={i}>{INTERVAL_LABELS[i] ?? i}</option>)}
                 </select>
             </Field>
-            <Field label='Départ (UTC)'>
+            <Field label='Départ'>
                 <span className='candle-inline'>
-                    <input className='theia-input' type='datetime-local' value={this.setup.start} onChange={set('start')} />
+                    <input className='theia-input' type='date' value={this.setup.start} onChange={set('start')} />
                     <button type='button' className='theia-button secondary candle-icon-button' title='Date aléatoire'
                         onClick={() => this.randomStart()}>
                         <i className='codicon codicon-question' />
@@ -511,7 +510,8 @@ export class CandleWorkbenchWidget extends ReactWidget {
                 </span>
             </Field>
             <Field label='Historique'>
-                <input className='theia-input candle-number' value={this.setup.warmup} onChange={set('warmup')} />
+                <input className='theia-input candle-number' value={this.setup.warmup} placeholder='tout'
+                    title='Bougies affichées avant le départ ; vide pour tout l&apos;historique disponible' onChange={set('warmup')} />
             </Field>
             <Field label='Bougies'>
                 <input className='theia-input candle-number' value={this.setup.count} onChange={set('count')} />
@@ -541,7 +541,7 @@ export class CandleWorkbenchWidget extends ReactWidget {
                 .map(name => ({ name, label: PROVIDER_LABELS[name] ?? name }))}
             provider={this.activeProvider}
             symbol={this.activeSymbol}
-            warmup={Number(this.setup.warmup) || 0}
+            warmup={Number(this.setup.warmup) || Infinity}
             defaultLevel={this.chart?.lastValueOfPane(draft.index) ?? DEFAULT_LEVELS[draft.pane.items[0]?.type] ?? 0}
             busy={this.busy}
             search={(provider, query) => this.api.searchSymbols(provider, query)}
@@ -568,7 +568,7 @@ export class CandleWorkbenchWidget extends ReactWidget {
             </select>
             <span className='candle-spacer' />
             {this.session && this.lastBar && <span className='candle-muted'>
-                {this.session.name ? `${this.session.name} (${this.session.symbol})` : this.session.symbol} · {this.session.interval} · {formatBarTime(this.lastBar.time, this.session.interval)} ·{' '}
+                {this.session.name ? `${this.session.name} (${this.session.symbol})` : this.session.symbol} · {this.session.interval} · {formatBarTime(this.lastBar.time)} ·{' '}
                 {this.finished ? 'Replay terminé' : `${this.remainingBars} bougies restantes`}
             </span>}
         </div>;
@@ -705,7 +705,7 @@ export class CandleWorkbenchWidget extends ReactWidget {
     }
 
     protected formatTime(unixSeconds: number): string {
-        return formatBarTime(unixSeconds, this.session?.interval ?? this.setup.interval);
+        return formatBarTime(unixSeconds);
     }
 
     protected formatPrice(price: number): string {

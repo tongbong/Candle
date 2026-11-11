@@ -4,28 +4,21 @@ using Candle.Core.Market;
 namespace Candle.Api.MarketData;
 
 /// <summary>
-/// Stocks, indices and forex from Yahoo Finance's unofficial chart API. Yahoo caps intraday
-/// history (1m: ~30 days, 5m-30m: 60 days, 1h: 730 days).
+/// Stocks, indices and forex from Yahoo Finance's unofficial chart API, in daily and weekly bars.
 /// </summary>
 public sealed class YahooProvider(HttpClient http) : IMarketDataProvider
 {
     private static readonly Dictionary<string, string> YahooIntervals = new()
     {
-        ["1m"] = "1m", ["5m"] = "5m", ["15m"] = "15m", ["30m"] = "30m",
-        ["1h"] = "60m", ["1d"] = "1d", ["1w"] = "1wk",
+        ["1d"] = "1d", ["1w"] = "1wk",
     };
 
     public string Name => "yahoo";
 
     public IReadOnlyCollection<string> Intervals => YahooIntervals.Keys;
 
-    // Stock sessions cover roughly 6.5h a day, 5 days a week.
-    public double CalendarFactor(string interval) => interval switch
-    {
-        "1d" => 1.6,
-        "1w" => 1.1,
-        _ => 6,
-    };
+    // Markets trade 5 days a week, with holidays.
+    public double CalendarFactor(string interval) => interval == "1d" ? 1.6 : 1.1;
 
     public async Task<IReadOnlyList<Bar>> GetBarsAsync(string symbol, string interval, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
     {

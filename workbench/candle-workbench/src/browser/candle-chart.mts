@@ -13,6 +13,12 @@ export const DOWN_COLOR = '#ef5350';
 /** Height of the price pane relative to each indicator pane. */
 const MAIN_PANE_STRETCH = 3;
 
+/** Bars shown when a session is loaded. */
+const INITIAL_VISIBLE_BARS = 250;
+
+/** Empty bars left on the right of the last one. */
+const RIGHT_OFFSET = 8;
+
 const DASHES: Record<LineDash, ChartLineStyle> = {
     solid: ChartLineStyle.Solid,
     dotted: ChartLineStyle.Dotted,
@@ -61,7 +67,6 @@ export class CandleChart implements Disposable {
     protected readonly tooltip: HTMLElement;
     /** Mouse position in the container, where the tooltip follows the crosshair. */
     protected pointer?: { x: number, y: number };
-    protected interval = '1d';
     protected tradeLines: IPriceLine[] = [];
     /** Horizontal lines, with the series they are attached to. */
     protected levelLines: { series: ISeriesApi<SeriesType>, line: IPriceLine }[] = [];
@@ -77,9 +82,10 @@ export class CandleChart implements Disposable {
     constructor(protected readonly container: HTMLElement, protected readonly callbacks: CandleChartCallbacks) {
         this.chart = createChart(container, {
             autoSize: true,
-            timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 8 },
+            // Daily and weekly bars only: labelled with their date, without time.
+            timeScale: { timeVisible: false, rightOffset: RIGHT_OFFSET,tickMarkFormatter: dayTickMark },
             crosshair: { mode: 0 },
-            localization: { locale: 'fr-FR' }
+            localization: { locale: 'fr-FR', timeFormatter: (time: Time) => formatBarTime(time as number) }
         });
         this.candles = this.chart.addSeries(CandlestickSeries, {
             upColor: UP_COLOR, downColor: DOWN_COLOR,
@@ -105,23 +111,11 @@ export class CandleChart implements Disposable {
         this.applyTheme();
     }
 
-    /**
-     * @param title shown at the start of the price pane legend
-     * @param interval bar duration; daily and weekly bars are labelled with their date only
-     */
-    setBars(bars: Bar[], title: string, interval: string): void {
+    /** @param title shown at the start of the price pane legend */
+    setBars(bars: Bar[], title: string): void {
         const precision = pricePrecision(bars.at(-1)?.close ?? 1);
         this.priceFormat = { type: 'price', precision, minMove: 10 ** -precision };
         this.title = title;
-        this.interval = interval;
-        const dateOnly = isDateOnly(interval);
-        this.chart.applyOptions({
-            localization: { timeFormatter: (time: Time) => formatBarTime(time as number, interval) },
-            timeScale: {
-                timeVisible: !dateOnly,
-                tickMarkFormatter: dateOnly ? dayTickMark : () => null
-            }
-        });
         this.bars = [...bars];
         this.barIndex = new Map(bars.map((b, i) => [b.time, i]));
         this.candles.applyOptions({ priceFormat: this.priceFormat });
@@ -129,7 +123,8 @@ export class CandleChart implements Disposable {
         this.volume.setData(bars.map(toVolume));
         this.markers.setMarkers([]);
         this.setLevels([]);
-        this.chart.timeScale().fitContent();
+        // The whole history is loaded, but only the latest bars are readable: scroll left for the rest.
+        this.chart.timeScale().setVisibleLogicalRange({ from: bars.length - INITIAL_VISIBLE_BARS, to: bars.length - 1 + RIGHT_OFFSET });
     }
 
     appendBars(bars: Bar[]): void {
@@ -373,7 +368,7 @@ export class CandleChart implements Disposable {
             return line;
         };
         const rows = [
-            element('div', 'candle-tooltip-date', formatBarTime(bar.time, this.interval)),
+            element('div', 'candle-tooltip-date', formatBarTime(bar.time)),
             row('Ouverture', formatNumber(bar.open, precision)),
             row('Plus haut', formatNumber(bar.high, precision)),
             row('Plus bas', formatNumber(bar.low, precision)),
@@ -463,7 +458,7 @@ export class CandleChart implements Disposable {
             [element('span', 'candle-legend-field', label), element('span', 'candle-legend-value', formatNumber(value, precision))];
         return [
             element('span', 'candle-legend-title', this.title),
-            element('span', 'candle-legend-field', formatBarTime(bar.time, this.interval)),
+            element('span', 'candle-legend-field', formatBarTime(bar.time)),
             ...field('O', bar.open), ...field('H', bar.high), ...field('B', bar.low), ...field('C', bar.close),
             element('span', 'candle-legend-value', change === undefined ? '' : `${change >= 0 ? '+' : ''}${formatNumber(change, 2)} %`,
                 change === undefined ? undefined : change >= 0 ? UP_COLOR : DOWN_COLOR),
@@ -529,10 +524,6 @@ function formatVolume(value: number): string {
     return value.toLocaleString('fr-FR', { notation: 'compact', maximumFractionDigits: 2 });
 }
 
-function isDateOnly(interval: string): boolean {
-    return interval === '1d' || interval === '1w';
-}
-
 /**
  * Date of a daily or weekly bar. Yahoo stamps them at midnight on the exchange's clock, e.g.
  * 22:00 UTC the day before in Paris; shifting by 12 hours lands on the right day for any market.
@@ -541,14 +532,12 @@ function barDate(unixSeconds: number): Date {
     return new Date((unixSeconds + 12 * 3600) * 1000);
 }
 
-/** « 05/01/2015 » for daily and weekly bars, « 05/01/2015 14:30 » (UTC) otherwise. */
-export function formatBarTime(unixSeconds: number, interval: string): string {
-    return isDateOnly(interval)
-        ? barDate(unixSeconds).toLocaleDateString('fr-FR', { timeZone: 'UTC' })
-        : new Date(unixSeconds * 1000).toLocaleString('fr-FR', { timeZone: 'UTC', dateStyle: 'short', timeStyle: 'short' });
+/** « 05/01/2015 ». */
+export function formatBarTime(unixSeconds: number): string {
+    return barDate(unixSeconds).toLocaleDateString('fr-FR', { timeZone: 'UTC' });
 }
 
-/** Axis labels of daily and weekly charts, from the same corrected date as the bars. */
+/** Axis labels, from the same corrected date as the bars. */
 function dayTickMark(time: Time, type: TickMarkType): string | null {
     const date = barDate(time as number);
     switch (type) {

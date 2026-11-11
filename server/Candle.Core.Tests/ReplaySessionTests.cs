@@ -11,9 +11,9 @@ public class ReplaySessionTests
     private static ReplaySession CreateSession(int barCount, int startIndex)
     {
         var bars = Enumerable.Range(0, barCount)
-            .Select(i => new Bar(T0.AddHours(i), 100m + i, 101m + i, 99m + i, 100.5m + i, 1m))
+            .Select(i => new Bar(T0.AddDays(i), 100m + i, 101m + i, 99m + i, 100.5m + i, 1m))
             .ToList();
-        return new ReplaySession("test", "TEST", "1h", bars, startIndex, new TradingAccount(1_000m));
+        return new ReplaySession("test", "TEST", "1d", bars, startIndex, new TradingAccount(1_000m));
     }
 
     [Fact]
@@ -25,7 +25,7 @@ public class ReplaySessionTests
 
         var result = session.Step();
 
-        Assert.Equal(T0.AddHours(4), Assert.Single(result.Bars).Time);
+        Assert.Equal(T0.AddDays(4), Assert.Single(result.Bars).Time);
         Assert.Equal(5, session.VisibleBars.Count());
         Assert.Equal(5, session.RemainingBars);
     }

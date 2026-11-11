@@ -125,7 +125,8 @@ export interface CreateSessionRequest {
     interval: string;
     /** ISO 8601 date. */
     start: string;
-    warmup: number;
+    /** Bars of history before the start; all the available history when omitted. */
+    warmup?: number;
     count: number;
     initialBalance: number;
     feeRate: number;

@@ -12,7 +12,7 @@ public sealed record CreateSessionRequest(
     string Symbol,
     string Interval,
     DateTimeOffset Start,
-    int Warmup = 200,
+    int? Warmup = null,
     int Count = 1000,
     decimal InitialBalance = 10_000m,
     decimal FeeRate = 0.001m,
@@ -22,31 +22,34 @@ public sealed class SessionService(MarketDataService marketData)
 {
     private const int MaxBars = 5000;
 
+    /// <summary>Asks providers for everything they have: Yahoo goes back to 1928 for some indices.</summary>
+    private static readonly DateTimeOffset EarliestHistory = new(1900, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
     private readonly ConcurrentDictionary<Guid, ReplaySession> _sessions = new();
 
     /// <summary>
-    /// Loads <c>Warmup</c> bars of history before <c>Start</c> (shown immediately) and up to
-    /// <c>Count</c> bars after it (revealed one by one).
+    /// Loads <c>Warmup</c> bars of history before <c>Start</c> (shown immediately), or all the
+    /// history available when it is null, and up to <c>Count</c> bars after it (revealed one by one).
     /// </summary>
     public async Task<ReplaySession> CreateAsync(CreateSessionRequest request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Symbol))
             throw new ArgumentException("Le symbole est obligatoire.");
-        if (request.Warmup is < 1 or > MaxBars || request.Count is < 1 or > MaxBars)
-            throw new ArgumentException($"L'historique et le nombre de bougies doivent être entre 1 et {MaxBars}.");
+        if (request.Warmup is < 1 || request.Count is < 1 or > MaxBars)
+            throw new ArgumentException($"L'historique doit être positif et le nombre de bougies entre 1 et {MaxBars}.");
         if (request.InitialBalance <= 0 || request.FeeRate < 0)
             throw new ArgumentException("Capital ou frais invalides.");
 
         var provider = marketData.GetProvider(request.Provider);
         var duration = Intervals.Duration(request.Interval);
         var factor = provider.CalendarFactor(request.Interval);
-        var from = request.Start - duration * (request.Warmup * factor);
+        var from = request.Warmup is { } warmup ? request.Start - duration * (warmup * factor) : EarliestHistory;
         var to = Min(DateTimeOffset.UtcNow, request.Start + duration * (request.Count * factor));
         if (request.Start >= DateTimeOffset.UtcNow)
             throw new ArgumentException("La date de départ doit être dans le passé.");
 
         var bars = await marketData.GetBarsAsync(provider.Name, request.Symbol.Trim(), request.Interval, from, to, ct);
-        var history = bars.Where(b => b.Time < request.Start).TakeLast(request.Warmup).ToList();
+        var history = bars.Where(b => b.Time < request.Start).TakeLast(request.Warmup ?? int.MaxValue).ToList();
         var future = bars.Where(b => b.Time >= request.Start).Take(request.Count).ToList();
         if (history.Count == 0)
             throw new MarketDataException("Aucune donnée avant la date de départ : symbole inconnu ou historique indisponible.");
