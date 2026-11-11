@@ -1,12 +1,14 @@
 import * as React from '@theia/core/shared/react';
 import { inject, injectable, postConstruct } from '@theia/core/shared/inversify';
 import { ReactWidget } from '@theia/core/lib/browser/widgets/react-widget';
+import { StatefulWidget } from '@theia/core/lib/browser/shell/shell-layout-restorer';
 import { ThemeService } from '@theia/core/lib/browser/theming';
 import { Message } from '@theia/core/shared/@lumino/messaging';
 import { StorageService } from '@theia/core/lib/browser/storage-service';
 import { Account, Bar, CandleApi, ProviderInfo, Side, Trade, TradingEvent } from './candle-api';
 import { CandleChart, DOWN_COLOR, formatBarTime, PriceLevel, pricePrecision, UP_COLOR } from './candle-chart.mjs';
-import { ChartTool, Drawing, isDrawingList } from './drawings.mjs';
+import { ChartTool, Drawing, DRAWING_COLORS } from './drawings.mjs';
+import { drawingsKey, DrawingStore } from './drawing-store';
 import {
     ChartLayout, DEFAULT_LAYOUT, isChartLayout, ItemType, kindOf, layoutLabels, newPane, PANE_TYPES, PaneLayout, toDefinitions
 } from './indicators';
@@ -48,21 +50,21 @@ const DEFAULT_SYMBOLS: Record<string, { symbol: string, name: string }> = {
 };
 
 const LAYOUT_STORAGE_KEY = 'candle.chart-layout';
-/** Lines drawn on the charts, by symbol. */
-const DRAWINGS_STORAGE_KEY = 'candle.drawings';
+/** Color of the next drawings and magnet. */
+const DRAWING_OPTIONS_STORAGE_KEY = 'candle.drawing-options';
 
-const MOVE_HINT = 'Glisser pour déplacer, clic droit ou Suppr pour effacer.';
+const TOOL_HINT = 'L\'outil reste actif : clic droit ou Échap pour le quitter. '
+    + 'Sans outil, cliquer un tracé le sélectionne, le glisser le déplace, clic droit ou Suppr l\'efface.';
 
 const CHART_TOOLS: { kind: ChartTool, label: string, title: string }[] = [
-    {
-        kind: 'horizontal', label: '― Horizontale',
-        title: `Support ou résistance : cliquez au niveau voulu, dans n'importe quel panneau. ${MOVE_HINT}`
-    },
-    { kind: 'trend', label: '╱ Oblique', title: `Ligne de tendance : cliquez sur deux points ; elle se prolonge vers la droite. ${MOVE_HINT}` },
+    { kind: 'horizontal', label: '― Horizontale', title: `Support ou résistance : cliquez au niveau voulu, dans n'importe quel panneau. ${TOOL_HINT}` },
+    { kind: 'vertical', label: '│ Verticale', title: `Ligne verticale : cliquez sur la bougie voulue. ${TOOL_HINT}` },
+    { kind: 'trend', label: '╱ Oblique', title: `Ligne de tendance : cliquez sur deux points ; elle se prolonge vers la droite. ${TOOL_HINT}` },
+    { kind: 'rectangle', label: '▭ Rectangle', title: `Zone : cliquez sur deux coins opposés, ou glissez de l'un à l'autre. ${TOOL_HINT}` },
     {
         kind: 'measure', label: '↕ Règle',
         title: 'Mesure un mouvement en prix, en % et en durée : glissez entre deux points, ou cliquez deux fois. '
-            + 'Raccourci : Maj + glisser. Échap ou un clic l\'efface.'
+            + 'Raccourci : Maj + glisser. Un clic l\'efface ; clic droit ou Échap quitte l\'outil.'
     }
 ];
 
@@ -96,12 +98,26 @@ const EXIT_REASONS: Record<string, string> = {
     manual: 'Manuelle', stopLoss: 'Stop', takeProfit: 'Objectif', endOfData: 'Fin des données'
 };
 
+/** What makes each chart tab distinct. */
+export const CandleChartOptions = Symbol('CandleChartOptions');
+export interface CandleChartOptions {
+    /** Number of the tab, which its widget id is made of. */
+    index: number;
+}
+
+/** Fields of the setup form kept when the application restarts with its tabs. */
+interface ChartState {
+    setup: SetupForm;
+}
+
 @injectable()
-export class CandleWorkbenchWidget extends ReactWidget {
+export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget {
 
+    /** Id of the widget factory; each tab adds its index to it. */
     static readonly ID = 'candle-workbench';
-    static readonly LABEL = 'Replay';
 
+    @inject(CandleChartOptions) protected readonly options: CandleChartOptions;
+    @inject(DrawingStore) protected readonly drawingStore: DrawingStore;
     @inject(CandleApi) protected readonly api: CandleApi;
     @inject(ThemeService) protected readonly themeService: ThemeService;
     @inject(StorageService) protected readonly storage: StorageService;
@@ -136,15 +152,18 @@ export class CandleWorkbenchWidget extends ReactWidget {
     /** The start date field, which keeps its own value while it is typed. */
     protected readonly startInput = React.createRef<HTMLInputElement>();
 
-    /** Supports, resistances and trend lines, by symbol (see {@link drawingsKey}), saved between launches. */
-    protected drawingsBySymbol: Record<string, Drawing[]> = {};
     /** Tool used by the next click on the chart. */
     protected drawingTool?: ChartTool;
+    /** Color of the next drawings. */
+    protected drawingColor = DRAWING_COLORS[0];
+    /** Color of the selected drawing, if any. */
+    protected selectedDrawingColor?: string;
+    protected magnet = false;
 
     @postConstruct()
     protected init(): void {
-        this.id = CandleWorkbenchWidget.ID;
-        this.title.label = CandleWorkbenchWidget.LABEL;
+        this.id = `${CandleWorkbenchWidget.ID}:${this.options.index}`;
+        this.title.label = 'Graphique';
         this.title.caption = 'Replay de marché bougie par bougie';
         this.title.iconClass = 'codicon codicon-graph';
         this.title.closable = true;
@@ -161,13 +180,39 @@ export class CandleWorkbenchWidget extends ReactWidget {
                 this.update();
             }
         });
-        this.storage.getData<Record<string, unknown>>(DRAWINGS_STORAGE_KEY).then(saved => {
-            for (const [key, drawings] of Object.entries(saved ?? {})) {
-                if (isDrawingList(drawings)) {
-                    this.drawingsBySymbol[key] = drawings;
-                }
-            }
+        this.storage.getData<{ color?: string, magnet?: boolean }>(DRAWING_OPTIONS_STORAGE_KEY).then(saved => {
+            this.drawingColor = saved?.color && DRAWING_COLORS.includes(saved.color) ? saved.color : this.drawingColor;
+            this.magnet = !!saved?.magnet;
+            this.chart?.setDrawingColor(this.drawingColor);
+            this.chart?.setMagnet(this.magnet);
+            this.update();
         });
+        // Another tab on the same symbol changed the drawings.
+        this.toDispose.push(this.drawingStore.onDidChange(async ({ key, source }) => {
+            const session = this.session;
+            if (source !== this && session && key === drawingsKey(session.provider, session.symbol)) {
+                this.chart?.setDrawings(await this.drawingStore.get(session.provider, session.symbol));
+            }
+        }));
+    }
+
+    get index(): number {
+        return this.options.index;
+    }
+
+    storeState(): ChartState {
+        return { setup: this.setup };
+    }
+
+    restoreState(state: object): void {
+        const setup = (state as Partial<ChartState>).setup;
+        if (setup && typeof setup.symbol === 'string' && typeof setup.start === 'string') {
+            this.setup = { ...this.setup, ...setup };
+            if (this.startInput.current) {
+                this.startInput.current.value = this.setup.start;
+            }
+            this.update();
+        }
     }
 
     protected override onActivateRequest(msg: Message): void {
@@ -176,6 +221,9 @@ export class CandleWorkbenchWidget extends ReactWidget {
     }
 
     override dispose(): void {
+        if (this.session) {
+            this.api.deleteSession(this.session.id).catch(() => { /* already gone */ });
+        }
         this.chart?.dispose();
         this.chart = undefined;
         super.dispose();
@@ -241,7 +289,9 @@ export class CandleWorkbenchWidget extends ReactWidget {
             this.barTimes = session.bars.map(b => b.time);
             const name = this.setup.symbolName;
             this.chart?.setBars(session.bars, name ? `${name} (${session.symbol})` : session.symbol);
-            this.chart?.setDrawings(this.drawingsBySymbol[drawingsKey(session.provider, session.symbol)] ?? []);
+            this.chart?.setDrawings(await this.drawingStore.get(session.provider, session.symbol));
+            this.title.label = `${session.symbol} · ${INTERVAL_LABELS[session.interval] ?? session.interval}`;
+            this.title.caption = name ? `${name} (${session.symbol})` : session.symbol;
             this.chart?.setLayout(this.chartLayout, session.indicators, this.barTimes, layoutLabels(this.chartLayout, session.provider, session.symbol));
             this.applyAccount(session.account);
             this.node.focus();
@@ -327,6 +377,28 @@ export class CandleWorkbenchWidget extends ReactWidget {
         }
     }
 
+    /** Colors the selected drawing, and the next ones. */
+    protected selectDrawingColor(color: string): void {
+        this.drawingColor = color;
+        if (this.selectedDrawingColor) {
+            this.selectedDrawingColor = color;
+        }
+        this.chart?.setDrawingColor(color);
+        this.saveDrawingOptions();
+        this.update();
+    }
+
+    protected toggleMagnet(): void {
+        this.magnet = !this.magnet;
+        this.chart?.setMagnet(this.magnet);
+        this.saveDrawingOptions();
+        this.update();
+    }
+
+    protected saveDrawingOptions(): void {
+        this.storage.setData(DRAWING_OPTIONS_STORAGE_KEY, { color: this.drawingColor, magnet: this.magnet });
+    }
+
     protected selectDrawingTool(tool: ChartTool | undefined): void {
         this.drawingTool = tool;
         this.chart?.setDrawingTool(tool);
@@ -335,8 +407,7 @@ export class CandleWorkbenchWidget extends ReactWidget {
 
     protected async saveDrawings(drawings: Drawing[]): Promise<void> {
         if (this.session) {
-            this.drawingsBySymbol[drawingsKey(this.session.provider, this.session.symbol)] = drawings;
-            await this.storage.setData(DRAWINGS_STORAGE_KEY, this.drawingsBySymbol);
+            await this.drawingStore.set(this.session.provider, this.session.symbol, drawings, this);
         }
     }
 
@@ -489,8 +560,14 @@ export class CandleWorkbenchWidget extends ReactWidget {
                 onDrawingToolChange: tool => {
                     this.drawingTool = tool;
                     this.update();
+                },
+                onDrawingSelect: drawing => {
+                    this.selectedDrawingColor = drawing?.color;
+                    this.update();
                 }
             });
+            this.chart.setDrawingColor(this.drawingColor);
+            this.chart.setMagnet(this.magnet);
         }
     };
 
@@ -635,6 +712,16 @@ export class CandleWorkbenchWidget extends ReactWidget {
                 className={`theia-button secondary candle-drawing-tool${this.drawingTool === tool.kind ? ' candle-active' : ''}`}
                 title={tool.title}
                 onClick={() => this.selectDrawingTool(this.drawingTool === tool.kind ? undefined : tool.kind)}>{tool.label}</button>)}
+            <span className='candle-swatches' title='Couleur du tracé sélectionné et des suivants'>
+                {DRAWING_COLORS.map(color => <button key={color} disabled={!this.session} style={{ background: color }}
+                    className={`candle-swatch${(this.selectedDrawingColor ?? this.drawingColor) === color ? ' candle-active' : ''}`}
+                    onClick={() => this.selectDrawingColor(color)} />)}
+            </span>
+            <button disabled={!this.session} onClick={() => this.toggleMagnet()}
+                className={`theia-button secondary candle-drawing-tool${this.magnet ? ' candle-active' : ''}`}
+                title='Aimant : les points tracés ou mesurés se collent au plus proche de l&apos;ouverture, du plus haut, du plus bas ou de la clôture de la bougie (ou à la valeur de l&apos;indicateur dans son panneau)'>
+                <i className='codicon codicon-magnet' /> Aimant
+            </button>
             <span className='candle-spacer' />
             {this.session && this.lastBar && <span className='candle-muted'>
                 {this.session.name ? `${this.session.name} (${this.session.symbol})` : this.session.symbol} · {this.session.interval} · {formatBarTime(this.lastBar.time)} ·{' '}
@@ -781,11 +868,6 @@ export class CandleWorkbenchWidget extends ReactWidget {
         const precision = pricePrecision(this.lastBar?.close ?? price);
         return price.toLocaleString('fr-FR', { minimumFractionDigits: precision, maximumFractionDigits: precision });
     }
-}
-
-/** Drawings belong to a symbol, whatever the interval and the start date. */
-function drawingsKey(provider: string, symbol: string): string {
-    return `${provider}:${symbol}`.toUpperCase();
 }
 
 function JournalStats({ trades }: { trades: Trade[] }): React.ReactElement | null {

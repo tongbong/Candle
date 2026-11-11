@@ -503,3 +503,28 @@
 .candle-drawing-hover canvas {
     cursor: pointer !important;
 }
+
+.candle-swatches {
+    display: inline-flex;
+    gap: 3px;
+    align-items: center;
+}
+
+.candle-swatch {
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    border: 1px solid var(--theia-panel-border);
+    border-radius: 2px;
+    cursor: pointer;
+}
+
+.candle-swatch.candle-active {
+    outline: 2px solid var(--theia-focusBorder);
+    outline-offset: 1px;
+}
+
+.candle-swatch:disabled {
+    opacity: 0.4;
+    cursor: default;
+}

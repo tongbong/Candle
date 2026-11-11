@@ -60,6 +60,10 @@ Tests : `dotnet test`
    Le panneau affiche le risque, le gain potentiel et le ratio R/R avant de cliquer **Acheter** ou **Vendre**.
 5. Le journal liste les trades avec les statistiques (taux de réussite, gain/perte moyens, profit factor).
 
+Chaque graphique est un onglet : **Ctrl+T**, le **+** de la barre d'onglets ou *File > New > Nouveau graphique*
+en ouvre un autre, avec son propre symbole, son replay et son compte. Les onglets se rouvrent au redémarrage
+avec leurs réglages (symbole, unité, date…), à recharger. Les tracés d'un symbole sont partagés par ses onglets.
+
 ## Indicateurs
 
 Comme sur ProRealTime, chaque panneau a sa légende en haut à gauche avec un bouton ⚙ :
@@ -109,14 +113,21 @@ division par 4 de 2020.
 
 ## Tracés
 
-Sous le graphique, « Horizontale » trace un support ou une résistance au niveau cliqué, et « Oblique » une
-ligne de tendance entre deux clics (ou un glisser), prolongée vers la droite pour voir le cours la croiser
-pendant le replay. Les deux marchent dans tous les panneaux. Cliquer une ligne la sélectionne, la glisser la
-déplace (ou déplace l'extrémité saisie) ; clic droit ou Suppr l'efface, Échap annule l'outil.
-Les tracés sont enregistrés par symbole, quelles que soient l'unité et la date de départ.
+Les outils sous le graphique marchent dans tous les panneaux et restent actifs jusqu'à un clic droit ou Échap :
 
-« Règle » mesure un mouvement : glissez entre deux points (ou Maj + glisser à tout moment) pour voir l'écart
-en prix et en %, le nombre de bougies et de jours. La mesure reste affichée jusqu'au clic suivant ou Échap.
+- « Horizontale » : support ou résistance au niveau cliqué ;
+- « Verticale » : repère sur une bougie, avec sa date sur l'axe ;
+- « Oblique » : ligne de tendance entre deux clics (ou un glisser), prolongée vers la droite pour voir le cours la
+  croiser pendant le replay ;
+- « Rectangle » : zone entre deux coins opposés ;
+- « Règle » : écart en prix et en %, nombre de bougies et de jours entre deux points ; aussi avec Maj + glisser
+  sans outil. La mesure reste affichée jusqu'au clic suivant.
+
+Les pastilles de couleur s'appliquent au tracé sélectionné et aux suivants. Avec l'« Aimant », les points se
+collent au plus proche de l'ouverture, du plus haut, du plus bas ou de la clôture de la bougie (à la valeur de
+l'indicateur dans les autres panneaux). Sans outil, cliquer un tracé le sélectionne, le glisser le déplace (ou
+déplace le point saisi) ; clic droit ou Suppr l'efface. Les tracés sont enregistrés par symbole, quelles que
+soient l'unité et la date de départ.
 
 ## API
 

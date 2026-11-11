@@ -1,20 +1,32 @@
 import '../../src/browser/style/index.css';
 
 import { ContainerModule } from '@theia/core/shared/inversify';
-import { bindViewContribution } from '@theia/core/lib/browser/shell/view-contribution';
+import { CommandContribution } from '@theia/core/lib/common/command';
+import { MenuContribution } from '@theia/core/lib/common/menu';
+import { KeybindingContribution } from '@theia/core/lib/browser/keybinding';
+import { TabBarToolbarContribution } from '@theia/core/lib/browser/shell/tab-bar-toolbar';
 import { FrontendApplicationContribution } from '@theia/core/lib/browser/frontend-application-contribution';
 import { WidgetFactory } from '@theia/core/lib/browser/widget-manager';
 import { CandleApi } from './candle-api';
 import { CandleWorkbenchContribution } from './candle-workbench-contribution';
-import { CandleWorkbenchWidget } from './candle-workbench-widget';
+import { CandleChartOptions, CandleWorkbenchWidget } from './candle-workbench-widget';
+import { DrawingStore } from './drawing-store';
 
 export default new ContainerModule(bind => {
     bind(CandleApi).toSelf().inSingletonScope();
-    bind(CandleWorkbenchWidget).toSelf();
+    bind(DrawingStore).toSelf().inSingletonScope();
     bind(WidgetFactory).toDynamicValue(ctx => ({
         id: CandleWorkbenchWidget.ID,
-        createWidget: () => ctx.container.get(CandleWorkbenchWidget)
+        // Layouts saved before charts had tabs restore without options: that chart is tab 0.
+        createWidget: (options?: CandleChartOptions) => {
+            const child = ctx.container.createChild();
+            child.bind(CandleChartOptions).toConstantValue({ index: options?.index ?? 0 });
+            child.bind(CandleWorkbenchWidget).toSelf();
+            return child.get(CandleWorkbenchWidget);
+        }
     })).inSingletonScope();
-    bindViewContribution(bind, CandleWorkbenchContribution);
-    bind(FrontendApplicationContribution).toService(CandleWorkbenchContribution);
+    bind(CandleWorkbenchContribution).toSelf().inSingletonScope();
+    for (const contribution of [CommandContribution, MenuContribution, KeybindingContribution, TabBarToolbarContribution, FrontendApplicationContribution]) {
+        bind(contribution).toService(CandleWorkbenchContribution);
+    }
 });

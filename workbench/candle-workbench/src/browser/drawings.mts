@@ -3,11 +3,14 @@ import {
     SeriesAttachedParameter, SeriesType, Time
 } from 'lightweight-charts';
 
-/** A horizontal line (support, resistance) or a trend line through two points. */
-export type DrawingKind = 'horizontal' | 'trend';
+/** Supports and resistances, vertical marks, trend lines through two points, and zones between two corners. */
+export type DrawingKind = 'horizontal' | 'vertical' | 'trend' | 'rectangle';
 
-/** What the next click on the chart does: start a line, or measure a move with the ruler. */
+/** What a click on the chart does: draw, or measure a move with the ruler. */
 export type ChartTool = DrawingKind | 'measure';
+
+/** Drawings defined by two points, drawn with a press and a drag or with two clicks. */
+export const TWO_POINT_KINDS: DrawingKind[] = ['trend', 'rectangle'];
 
 export interface DrawingPoint {
     /** Time of the bar the point is on, which keeps it in place across intervals and sessions. */
@@ -20,12 +23,15 @@ export interface Drawing {
     kind: DrawingKind;
     /** Id of the layout pane the drawing is on. */
     paneId: string;
-    /** One point for a horizontal line; two for a trend line, which extends to the right of them. */
+    /**
+     * One point for horizontal and vertical lines (only its price, or its time, matters); two for a trend
+     * line, which extends to the right of them, and for the opposite corners of a rectangle.
+     */
     points: DrawingPoint[];
     color: string;
 }
 
-export const DRAWING_COLOR = '#f06292';
+export const DRAWING_COLORS = ['#f06292', '#ffd54f', '#ff9800', '#ef5350', '#81c784', '#4fc3f7', '#ba68c8', '#ffffff'];
 
 /** A move measured with the ruler, shown until the next click. */
 export interface Measure {
@@ -36,36 +42,40 @@ export interface Measure {
     color: string;
 }
 
-export function newDrawing(kind: DrawingKind, paneId: string, point: DrawingPoint): Drawing {
+export function newDrawing(kind: DrawingKind, paneId: string, point: DrawingPoint, color: string): Drawing {
     return {
         id: `drawing-${Math.random().toString(36).slice(2, 8)}`,
         kind,
         paneId,
-        points: kind === 'trend' ? [point, { ...point }] : [point],
-        color: DRAWING_COLOR
+        points: TWO_POINT_KINDS.includes(kind) ? [point, { ...point }] : [point],
+        color
     };
 }
 
 /** Accepts saved drawings only if they still have the expected shape. */
 export function isDrawingList(value: unknown): value is Drawing[] {
-    return Array.isArray(value) && value.every(d => (d?.kind === 'horizontal' || d?.kind === 'trend')
-        && typeof d.paneId === 'string' && Array.isArray(d.points) && d.points.length === (d.kind === 'trend' ? 2 : 1));
+    return Array.isArray(value) && value.every(d => ['horizontal', 'vertical', 'trend', 'rectangle'].includes(d?.kind)
+        && typeof d.paneId === 'string' && Array.isArray(d.points) && d.points.length === (TWO_POINT_KINDS.includes(d.kind) ? 2 : 1));
 }
 
-/** Point of a drawing under the mouse: a trend line's end, or the line itself to move it whole. */
+/** Part of a drawing under the mouse: a point, or the drawing itself to move it whole. */
 export interface DrawingHit {
     drawing: Drawing;
-    /** Index of the point grabbed, if any. */
+    /**
+     * Index of the point grabbed. For a rectangle, 2 and 3 are the other corners: the first point's time
+     * with the second's price, and the reverse.
+     */
     handle?: number;
 }
 
-/** A drawing in pane coordinates, from (x1, y1) to (x2, y2), with its defining points. */
-interface ScreenLine {
+type Segment = [number, number, number, number];
+
+/** A drawing in pane coordinates. */
+interface Shape {
     drawing: Drawing;
-    x1: number;
-    y1: number;
-    x2: number;
-    y2: number;
+    segments: Segment[];
+    /** Area of a rectangle, which can be grabbed anywhere. */
+    area?: { left: number, top: number, right: number, bottom: number };
     handles: { x: number, y: number }[];
 }
 
@@ -81,14 +91,18 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     protected chart?: IChartApi;
     protected series?: ISeriesApi<SeriesType>;
     protected requestUpdate?: () => void;
-    protected lines: ScreenLine[] = [];
+    protected shapes: Shape[] = [];
     protected axisViews: ISeriesPrimitiveAxisView[] = [];
+    protected timeViews: ISeriesPrimitiveAxisView[] = [];
     protected measure?: Measure;
     protected measureBox?: { x1: number, y1: number, x2: number, y2: number };
     protected readonly views: IPrimitivePaneView[];
 
-    /** @param timeToX x coordinate of a time, also between or beyond the loaded bars */
-    constructor(protected readonly timeToX: (time: number) => number | null) {
+    /**
+     * @param timeToX x coordinate of a time, also between or beyond the loaded bars
+     * @param formatTime label of a vertical line on the time axis
+     */
+    constructor(protected readonly timeToX: (time: number) => number | null, protected readonly formatTime: (time: number) => string) {
         const renderer: IPrimitivePaneRenderer = { draw: target => this.draw(target) };
         this.views = [{ renderer: () => renderer }];
     }
@@ -122,15 +136,22 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         return this.series?.coordinateToPrice(y) ?? undefined;
     }
 
+    /** Vertical position of a price in the pane. */
+    yOf(price: number): number | undefined {
+        return this.series?.priceToCoordinate(price) ?? undefined;
+    }
+
     /** The drawing under a point of the pane, the last drawn first. */
     drawingAt(x: number, y: number): DrawingHit | undefined {
-        for (const line of [...this.lines].reverse()) {
-            const handle = line.handles.findIndex(h => Math.hypot(h.x - x, h.y - y) <= HIT_DISTANCE + 2);
-            if (handle >= 0 && line.drawing.kind === 'trend') {
-                return { drawing: line.drawing, handle };
+        for (const shape of [...this.shapes].reverse()) {
+            const handle = shape.handles.findIndex(h => Math.hypot(h.x - x, h.y - y) <= HIT_DISTANCE + 2);
+            if (handle >= 0) {
+                return { drawing: shape.drawing, handle };
             }
-            if (distanceToSegment(x, y, line) <= HIT_DISTANCE) {
-                return { drawing: line.drawing };
+            const area = shape.area;
+            if (shape.segments.some(s => distanceToSegment(x, y, s) <= HIT_DISTANCE)
+                || (area && x >= area.left && x <= area.right && y >= area.top && y <= area.bottom)) {
+                return { drawing: shape.drawing };
             }
         }
         return undefined;
@@ -139,7 +160,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     updateAllViews(): void {
         const series = this.series;
         const width = this.chart?.timeScale().width() ?? 0;
-        this.lines = [];
+        this.shapes = [];
         this.measureBox = undefined;
         if (!series) {
             return;
@@ -154,28 +175,57 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
             }
         }
         for (const drawing of this.drawings) {
-            const points = drawing.points.map(p => ({ x: this.timeToX(p.time), y: series.priceToCoordinate(p.price) }));
-            if (points.some(p => p.y === null) || (drawing.kind === 'trend' && points.some(p => p.x === null))) {
-                continue;
+            const shape = this.shapeOf(drawing, series, width);
+            if (shape) {
+                this.shapes.push(shape);
             }
-            const handles = points.map(p => ({ x: p.x ?? 0, y: p.y! }));
-            if (drawing.kind === 'horizontal') {
-                this.lines.push({ drawing, x1: 0, y1: handles[0].y, x2: width, y2: handles[0].y, handles: [] });
-                continue;
-            }
-            const [left, right] = handles[0].x <= handles[1].x ? handles : [handles[1], handles[0]];
-            // Extended up to the right edge, where the price will meet it during the replay.
-            const extend = right.x > left.x;
-            const x2 = extend ? Math.max(width, right.x) : right.x;
-            const y2 = extend ? left.y + (right.y - left.y) * (x2 - left.x) / (right.x - left.x) : right.y;
-            this.lines.push({ drawing, x1: left.x, y1: left.y, x2, y2, handles });
         }
-        this.axisViews = this.lines.filter(l => l.drawing.kind === 'horizontal').map(line => ({
-            coordinate: () => line.y1,
-            text: () => series.priceFormatter().format(line.drawing.points[0].price),
+        this.axisViews = this.shapes.filter(s => s.drawing.kind === 'horizontal').map(shape => ({
+            coordinate: () => shape.segments[0][1],
+            text: () => series.priceFormatter().format(shape.drawing.points[0].price),
             textColor: () => '#ffffff',
-            backColor: () => line.drawing.color
+            backColor: () => shape.drawing.color
         }));
+        this.timeViews = this.shapes.filter(s => s.drawing.kind === 'vertical').map(shape => ({
+            coordinate: () => shape.segments[0][0],
+            text: () => this.formatTime(shape.drawing.points[0].time),
+            textColor: () => '#ffffff',
+            backColor: () => shape.drawing.color
+        }));
+    }
+
+    protected shapeOf(drawing: Drawing, series: ISeriesApi<SeriesType>, width: number): Shape | undefined {
+        const xs = drawing.points.map(p => this.timeToX(p.time));
+        const ys = drawing.points.map(p => series.priceToCoordinate(p.price));
+        switch (drawing.kind) {
+            case 'horizontal':
+                return ys[0] === null ? undefined : { drawing, segments: [[0, ys[0], width, ys[0]]], handles: [] };
+            case 'vertical':
+                // The canvas clips the line to the pane.
+                return xs[0] === null ? undefined : { drawing, segments: [[xs[0], 0, xs[0], 10000]], handles: [] };
+        }
+        if (xs.some(x => x === null) || ys.some(y => y === null)) {
+            return undefined;
+        }
+        const [x0, x1] = xs as number[];
+        const [y0, y1] = ys as number[];
+        if (drawing.kind === 'rectangle') {
+            const area = { left: Math.min(x0, x1), top: Math.min(y0, y1), right: Math.max(x0, x1), bottom: Math.max(y0, y1) };
+            return {
+                drawing, area,
+                segments: [
+                    [area.left, area.top, area.right, area.top], [area.right, area.top, area.right, area.bottom],
+                    [area.right, area.bottom, area.left, area.bottom], [area.left, area.bottom, area.left, area.top]
+                ],
+                handles: [{ x: x0, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }, { x: x1, y: y0 }]
+            };
+        }
+        const [left, right] = x0 <= x1 ? [{ x: x0, y: y0 }, { x: x1, y: y1 }] : [{ x: x1, y: y1 }, { x: x0, y: y0 }];
+        // Extended up to the right edge, where the price will meet it during the replay.
+        const extend = right.x > left.x;
+        const endX = extend ? Math.max(width, right.x) : right.x;
+        const endY = extend ? left.y + (right.y - left.y) * (endX - left.x) / (right.x - left.x) : right.y;
+        return { drawing, segments: [[left.x, left.y, endX, endY]], handles: [{ x: x0, y: y0 }, { x: x1, y: y1 }] };
     }
 
     paneViews(): readonly IPrimitivePaneView[] {
@@ -186,19 +236,30 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         return this.axisViews;
     }
 
+    timeAxisViews(): readonly ISeriesPrimitiveAxisView[] {
+        return this.timeViews;
+    }
+
     protected draw(target: Parameters<IPrimitivePaneRenderer['draw']>[0]): void {
         target.useBitmapCoordinateSpace(({ context, horizontalPixelRatio: hr, verticalPixelRatio: vr }) => {
-            for (const line of this.lines) {
-                const selected = line.drawing.id === this.selectedId;
-                context.strokeStyle = line.drawing.color;
+            for (const shape of this.shapes) {
+                const selected = shape.drawing.id === this.selectedId;
+                if (shape.area) {
+                    const { left, top, right, bottom } = shape.area;
+                    context.fillStyle = withAlpha(shape.drawing.color, 0.15);
+                    context.fillRect(left * hr, top * vr, (right - left) * hr, (bottom - top) * vr);
+                }
+                context.strokeStyle = shape.drawing.color;
                 context.lineWidth = (selected ? 2 : 1) * hr;
                 context.beginPath();
-                context.moveTo(line.x1 * hr, line.y1 * vr);
-                context.lineTo(line.x2 * hr, line.y2 * vr);
+                for (const [x1, y1, x2, y2] of shape.segments) {
+                    context.moveTo(x1 * hr, y1 * vr);
+                    context.lineTo(x2 * hr, y2 * vr);
+                }
                 context.stroke();
                 if (selected) {
-                    context.fillStyle = line.drawing.color;
-                    for (const handle of line.handles) {
+                    context.fillStyle = shape.drawing.color;
+                    for (const handle of shape.handles) {
                         context.beginPath();
                         context.arc(handle.x * hr, handle.y * vr, HANDLE_RADIUS * hr, 0, 2 * Math.PI);
                         context.fill();
@@ -259,7 +320,7 @@ function withAlpha(hex: string, alpha: number): string {
     return match ? `rgba(${parseInt(match[1], 16)}, ${parseInt(match[2], 16)}, ${parseInt(match[3], 16)}, ${alpha})` : hex;
 }
 
-function distanceToSegment(x: number, y: number, { x1, y1, x2, y2 }: ScreenLine): number {
+function distanceToSegment(x: number, y: number, [x1, y1, x2, y2]: Segment): number {
     const dx = x2 - x1;
     const dy = y2 - y1;
     const lengthSquared = dx * dx + dy * dy;

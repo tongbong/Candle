@@ -5,7 +5,7 @@ import {
 } from 'lightweight-charts';
 import { Disposable } from '@theia/core/lib/common/disposable';
 import { Bar, IndicatorValues, TradingEvent } from './candle-api.js';
-import { ChartTool, Drawing, DrawingPoint, DrawingsPrimitive, Measure, newDrawing } from './drawings.mjs';
+import { ChartTool, Drawing, DRAWING_COLORS, DrawingPoint, DrawingsPrimitive, Measure, newDrawing, TWO_POINT_KINDS } from './drawings.mjs';
 import { ChartLayout, kindOf, LayoutItem, LineDash, LineDef, lineStyle, LineStyle, PaneLayout } from './indicators.js';
 
 export const UP_COLOR = '#26a69a';
@@ -40,8 +40,10 @@ export interface CandleChartCallbacks {
     onConfigurePane(layoutIndex: number): void;
     /** Lines were drawn, moved or deleted. */
     onDrawingsChange(drawings: Drawing[]): void;
-    /** The drawing tool was used up or cancelled. */
+    /** The drawing tool was left with a right click. */
     onDrawingToolChange(tool: ChartTool | undefined): void;
+    /** A drawing was selected, or none. */
+    onDrawingSelect(drawing: Drawing | undefined): void;
 }
 
 interface RenderedItem {
@@ -68,11 +70,11 @@ interface RenderedPane {
 interface DrawingDrag {
     drawing: Drawing;
     pane: RenderedPane;
-    /** Point of a trend line being moved; the whole line moves when undefined. */
+    /** Point being moved (see {@link DrawingHit}); the whole drawing moves when undefined. */
     handle?: number;
     start: { x: number, y: number };
     original: DrawingPoint[];
-    /** A trend line just started: a click leaves its end following the mouse until the next click. */
+    /** A two-point drawing just started: a click leaves its second point following the mouse until the next click. */
     creating?: boolean;
 }
 
@@ -107,8 +109,10 @@ export class CandleChart implements Disposable {
     protected selectedDrawingId?: string;
     protected drawingTool?: ChartTool;
     protected drag?: DrawingDrag;
-    /** Trend line whose second point follows the mouse. */
-    protected pendingTrend?: { drawing: Drawing, pane: RenderedPane };
+    protected drawingColor = DRAWING_COLORS[0];
+    protected magnet = false;
+    /** Two-point drawing whose second point follows the mouse. */
+    protected pending?: { drawing: Drawing, pane: RenderedPane };
     /** Ruler being drawn: its end follows the mouse while dragging, or until the next click. */
     protected measuring?: { pane: RenderedPane, from: DrawingPoint, start: { x: number, y: number }, dragging: boolean };
     /** Pane showing the ruler, which stays until the next click. */
@@ -197,7 +201,7 @@ export class CandleChart implements Disposable {
             let drawings: DrawingsPrimitive | undefined;
             if (anchor) {
                 this.addLevels(pane, anchor);
-                drawings = new DrawingsPrimitive(time => this.timeToX(time));
+                drawings = new DrawingsPrimitive(time => this.timeToX(time), formatBarTime);
                 anchor.attachPrimitive(drawings);
             }
             this.panes.push({ layoutIndex, paneId: pane.id, chartIndex: index, items, legend: this.createLegend(layoutIndex), drawings });
@@ -264,7 +268,6 @@ export class CandleChart implements Disposable {
     applyTheme(): void {
         const style = getComputedStyle(document.body);
         const color = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
-        const grid = color('--theia-editorIndentGuide-background', 'rgba(128, 128, 128, 0.15)');
         this.chart.applyOptions({
             layout: {
                 background: { color: color('--theia-editor-background', '#1e1e1e') },
@@ -272,7 +275,7 @@ export class CandleChart implements Disposable {
                 fontFamily: color('--theia-ui-font-family', 'sans-serif'),
                 panes: { separatorColor: color('--theia-panel-border', '#444') }
             },
-            grid: { vertLines: { color: grid }, horzLines: { color: grid } },
+            grid: { vertLines: { visible: false }, horzLines: { visible: false } },
             rightPriceScale: { borderColor: color('--theia-panel-border', '#444') },
             timeScale: { borderColor: color('--theia-panel-border', '#444') }
         });
@@ -294,17 +297,35 @@ export class CandleChart implements Disposable {
 
     /** Shows the drawings of the symbol; those of panes not in the layout are kept but hidden. */
     setDrawings(drawings: Drawing[]): void {
-        this.cancelPendingTrend();
+        this.cancelPending();
         this.drawings = structuredClone(drawings);
-        this.selectedDrawingId = undefined;
-        this.refreshDrawings();
+        this.select(undefined);
     }
 
-    /** The next click in a pane starts a line; undefined goes back to selecting and moving lines. */
+    /** Tool used by every click in a pane until another is chosen; undefined selects and moves drawings. */
     setDrawingTool(tool: ChartTool | undefined): void {
-        this.cancelPendingTrend();
+        this.cancelPending();
+        this.clearMeasure();
+        // Otherwise the color picked for the new tool would go to the last drawing.
+        this.select(undefined);
         this.drawingTool = tool;
         this.container.classList.toggle('candle-drawing-mode', !!tool);
+    }
+
+    /** Color of the next drawings, also given to the selected one. */
+    setDrawingColor(color: string): void {
+        this.drawingColor = color;
+        const selected = this.drawings.find(d => d.id === this.selectedDrawingId);
+        if (selected && selected.color !== color) {
+            selected.color = color;
+            this.refreshDrawings();
+            this.saveDrawings();
+        }
+    }
+
+    /** Snaps the points drawn or moved to the nearest price of the bar, or indicator value, under the mouse. */
+    setMagnet(on: boolean): void {
+        this.magnet = on;
     }
 
     /** @returns whether a drawing was selected */
@@ -324,10 +345,19 @@ export class CandleChart implements Disposable {
         return !!pane;
     }
 
+    protected select(drawing: Drawing | undefined): void {
+        this.selectedDrawingId = drawing?.id;
+        this.refreshDrawings();
+        this.callbacks.onDrawingSelect(drawing);
+    }
+
     protected removeDrawing(drawing: Drawing): void {
         this.drawings = this.drawings.filter(d => d !== drawing);
-        this.selectedDrawingId = undefined;
-        this.refreshDrawings();
+        this.select(undefined);
+        this.saveDrawings();
+    }
+
+    protected saveDrawings(): void {
         this.callbacks.onDrawingsChange(structuredClone(this.drawings));
     }
 
@@ -337,11 +367,11 @@ export class CandleChart implements Disposable {
         }
     }
 
-    protected cancelPendingTrend(): void {
-        if (this.pendingTrend) {
-            this.drawings = this.drawings.filter(d => d !== this.pendingTrend!.drawing);
-            this.pendingTrend = undefined;
-            this.refreshDrawings();
+    protected cancelPending(): void {
+        if (this.pending) {
+            this.drawings = this.drawings.filter(d => d !== this.pending!.drawing);
+            this.pending = undefined;
+            this.select(undefined);
         }
     }
 
@@ -349,9 +379,9 @@ export class CandleChart implements Disposable {
         if (event.button !== 0 || (event.target as HTMLElement).tagName !== 'CANVAS') {
             return;
         }
-        if (this.pendingTrend) {
-            // Second click of a trend line.
-            this.finishTrend();
+        if (this.pending) {
+            // Second click of a trend line or a rectangle.
+            this.finishPending();
             event.stopPropagation();
             return;
         }
@@ -369,48 +399,44 @@ export class CandleChart implements Disposable {
         }
         const start = { x: at.x, y: at.y };
         if (this.drawingTool === 'measure' || event.shiftKey) {
-            const price = primitive.priceAt(at.y);
-            if (price === undefined) {
+            const from = this.pointAt(at.pane, at.x, at.y);
+            if (!from) {
                 return;
             }
-            this.measuring = { pane: at.pane, from: { time: this.xToTime(at.x), price }, start, dragging: true };
+            this.measuring = { pane: at.pane, from, start, dragging: true };
             this.measuredPane = at.pane;
             this.updateMeasure(event);
-            if (this.drawingTool === 'measure') {
-                this.useTool();
-            }
         } else if (this.drawingTool) {
-            const price = primitive.priceAt(at.y);
-            if (price === undefined) {
+            const point = this.pointAt(at.pane, at.x, at.y);
+            if (!point) {
                 return;
             }
-            const drawing = newDrawing(this.drawingTool, at.pane.paneId, { time: this.xToTime(at.x), price });
+            const drawing = newDrawing(this.drawingTool, at.pane.paneId, point, this.drawingColor);
             this.drawings.push(drawing);
-            this.selectedDrawingId = drawing.id;
-            if (drawing.kind === 'trend') {
-                this.pendingTrend = { drawing, pane: at.pane };
+            this.select(drawing);
+            if (TWO_POINT_KINDS.includes(drawing.kind)) {
+                this.pending = { drawing, pane: at.pane };
                 this.drag = { drawing, pane: at.pane, handle: 1, start, original: [], creating: true };
             } else {
-                this.drag = { drawing, pane: at.pane, start, original: [] };
-                this.useTool();
+                this.drag = { drawing, pane: at.pane, handle: 0, start, original: [] };
             }
         } else {
             const hit = primitive.drawingAt(at.x, at.y);
-            this.selectedDrawingId = hit?.drawing.id;
-            this.refreshDrawings();
+            this.select(hit?.drawing);
             if (!hit) {
                 return;
             }
-            this.drag = { drawing: hit.drawing, pane: at.pane, handle: hit.handle, start, original: structuredClone(hit.drawing.points) };
+            // A line through one point moves by that point, which the magnet can then snap.
+            const handle = hit.handle ?? (TWO_POINT_KINDS.includes(hit.drawing.kind) ? undefined : 0);
+            this.drag = { drawing: hit.drawing, pane: at.pane, handle, start, original: structuredClone(hit.drawing.points) };
         }
-        this.refreshDrawings();
         event.preventDefault();
         event.stopPropagation();
         window.addEventListener('mousemove', this.onDragMove);
         window.addEventListener('mouseup', this.onDragEnd);
     };
 
-    /** Follows the mouse with a trend line's end between its two clicks, and shows what can be grabbed. */
+    /** Follows the mouse with the second point of a drawing between its two clicks, and shows what can be grabbed. */
     protected readonly onMouseMove = (event: MouseEvent): void => {
         if (this.measuring) {
             this.updateMeasure(event);
@@ -419,8 +445,8 @@ export class CandleChart implements Disposable {
         if (this.drag) {
             return;
         }
-        if (this.pendingTrend) {
-            this.moveDrawing({ ...this.pendingTrend, handle: 1, start: { x: 0, y: 0 }, original: [] }, event);
+        if (this.pending) {
+            this.moveDrawing({ ...this.pending, handle: 1, start: { x: 0, y: 0 }, original: [] }, event);
             return;
         }
         const at = this.paneAt(event);
@@ -453,13 +479,13 @@ export class CandleChart implements Disposable {
         }
         if (drag.creating) {
             const end = this.pointIn(drag.pane, event);
-            // A simple click: the end keeps following the mouse until the next click.
+            // A simple click: the second point keeps following the mouse until the next click.
             if (Math.hypot(end.x - drag.start.x, end.y - drag.start.y) >= 4) {
-                this.finishTrend();
+                this.finishPending();
             }
             return;
         }
-        this.callbacks.onDrawingsChange(structuredClone(this.drawings));
+        this.saveDrawings();
     };
 
     protected endDrag(): void {
@@ -468,24 +494,17 @@ export class CandleChart implements Disposable {
         window.removeEventListener('mouseup', this.onDragEnd);
     }
 
-    protected finishTrend(): void {
-        this.pendingTrend = undefined;
-        this.useTool();
-        this.callbacks.onDrawingsChange(structuredClone(this.drawings));
-    }
-
-    /** One line per use of a tool, as in most charting software. */
-    protected useTool(): void {
-        this.setDrawingTool(undefined);
-        this.callbacks.onDrawingToolChange(undefined);
+    protected finishPending(): void {
+        this.pending = undefined;
+        this.saveDrawings();
     }
 
     protected updateMeasure(event: MouseEvent): void {
         const { pane, from } = this.measuring!;
-        const y = this.pointIn(pane, event).y;
-        const price = pane.drawings?.priceAt(y);
-        if (price !== undefined) {
-            pane.drawings!.setMeasure(this.measureOf(pane, from, { time: this.xToTime(this.pointIn(pane, event).x), price }));
+        const { x, y } = this.pointIn(pane, event);
+        const to = this.pointAt(pane, x, y);
+        if (to) {
+            pane.drawings!.setMeasure(this.measureOf(pane, from, to));
         }
     }
 
@@ -508,18 +527,29 @@ export class CandleChart implements Disposable {
 
     protected moveDrawing(drag: DrawingDrag, event: MouseEvent): void {
         const { x, y } = this.pointIn(drag.pane, event);
-        const primitive = drag.pane.drawings!;
-        const price = primitive.priceAt(y);
-        if (price === undefined) {
-            return;
-        }
         const drawing = drag.drawing;
-        if (drawing.kind === 'horizontal') {
-            drawing.points[0].price = price;
-        } else if (drag.handle !== undefined) {
-            drawing.points[drag.handle] = { time: this.xToTime(x), price };
+        if (drag.handle !== undefined) {
+            const point = this.pointAt(drag.pane, x, y);
+            if (!point) {
+                return;
+            }
+            const [first, second] = drawing.points;
+            if (drag.handle === 2) {
+                first.time = point.time;
+                second.price = point.price;
+            } else if (drag.handle === 3) {
+                second.time = point.time;
+                first.price = point.price;
+            } else {
+                drawing.points[drag.handle] = point;
+            }
         } else {
-            const startPrice = primitive.priceAt(drag.start.y) ?? price;
+            const primitive = drag.pane.drawings!;
+            const price = primitive.priceAt(y);
+            const startPrice = primitive.priceAt(drag.start.y);
+            if (price === undefined || startPrice === undefined) {
+                return;
+            }
             const timeScale = this.chart.timeScale();
             const shift = Math.round((timeScale.coordinateToLogical(x) ?? 0) - (timeScale.coordinateToLogical(drag.start.x) ?? 0));
             drawing.points = drag.original.map(p => ({ time: this.shiftTime(p.time, shift), price: p.price + price - startPrice }));
@@ -527,7 +557,45 @@ export class CandleChart implements Disposable {
         this.refreshDrawings();
     }
 
+    /**
+     * Point under the mouse, on the nearest bar. With the magnet, its price is the bar's open, high, low or
+     * close nearest to the mouse, or in an indicator pane the nearest indicator value.
+     */
+    protected pointAt(pane: RenderedPane, x: number, y: number): DrawingPoint | undefined {
+        const primitive = pane.drawings;
+        const price = primitive?.priceAt(y);
+        if (!primitive || price === undefined) {
+            return undefined;
+        }
+        const time = this.xToTime(x);
+        const index = this.magnet ? this.barIndex.get(time) : undefined;
+        if (index === undefined) {
+            return { time, price };
+        }
+        const bar = this.bars[index];
+        const candidates = pane.layoutIndex === 0
+            ? [bar.open, bar.high, bar.low, bar.close]
+            : pane.items.flatMap(i => Object.values(i.series)).map(s => valueOf(s.dataByIndex(index)));
+        let snapped = price;
+        let distance = Infinity;
+        for (const candidate of candidates) {
+            const candidateY = candidate === undefined ? undefined : primitive.yOf(candidate);
+            if (candidateY !== undefined && Math.abs(candidateY - y) < distance) {
+                snapped = candidate!;
+                distance = Math.abs(candidateY - y);
+            }
+        }
+        return { time, price: snapped };
+    }
+
+    /** Right click: leaves the tool, else deletes the drawing under the mouse. */
     protected readonly onContextMenu = (event: MouseEvent): void => {
+        if (this.drawingTool || this.pending || this.measuring) {
+            event.preventDefault();
+            this.setDrawingTool(undefined);
+            this.callbacks.onDrawingToolChange(undefined);
+            return;
+        }
         const at = this.paneAt(event);
         const hit = at && at.pane.drawings?.drawingAt(at.x, at.y);
         if (hit) {
@@ -678,7 +746,7 @@ export class CandleChart implements Disposable {
 
     protected clearLayout(): void {
         this.clearMeasure();
-        this.cancelPendingTrend();
+        this.cancelPending();
         this.panes.filter(p => p.chartIndex === 0 && p.drawings).forEach(p => this.candles.detachPrimitive(p.drawings!));
         // Lines on the candles must go explicitly; those on removed series go with them.
         this.levelLines.filter(l => l.series === this.candles).forEach(l => this.candles.removePriceLine(l.line));
