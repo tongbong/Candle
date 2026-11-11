@@ -133,6 +133,8 @@ export class CandleWorkbenchWidget extends ReactWidget {
     protected chartLayout: ChartLayout = DEFAULT_LAYOUT;
     /** Copy of the pane being edited while its settings are open. */
     protected paneDraft?: PaneDraft;
+    /** The start date field, which keeps its own value while it is typed. */
+    protected readonly startInput = React.createRef<HTMLInputElement>();
 
     /** Supports, resistances and trend lines, by symbol (see {@link drawingsKey}), saved between launches. */
     protected drawingsBySymbol: Record<string, Drawing[]> = {};
@@ -416,6 +418,9 @@ export class CandleWorkbenchWidget extends ReactWidget {
         const latest = now - count * interval * factor;
         const start = latest > earliest ? earliest + Math.random() * (latest - earliest) : latest;
         this.setup.start = new Date(start * 1000).toISOString().slice(0, 10);
+        if (this.startInput.current) {
+            this.startInput.current.value = this.setup.start;
+        }
         this.update();
     }
 
@@ -559,7 +564,10 @@ export class CandleWorkbenchWidget extends ReactWidget {
             </Field>
             <Field label='Départ'>
                 <span className='candle-inline'>
-                    <input className='theia-input' type='date' value={this.setup.start} onChange={set('start')} />
+                    {/* Uncontrolled: resetting the value on each key, as React does for controlled inputs, cancels the
+                        date being typed (the widget renders after the change, not during it). */}
+                    <input className='theia-input' type='date' ref={this.startInput} defaultValue={this.setup.start}
+                        onChange={e => { this.setup.start = e.target.value; }} />
                     <button type='button' className='theia-button secondary candle-icon-button' title='Date aléatoire'
                         onClick={() => this.randomStart()}>
                         <i className='codicon codicon-question' />
