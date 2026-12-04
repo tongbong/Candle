@@ -41,6 +41,10 @@ jobs:
           cache: npm
           cache-dependency-path: workbench/package-lock.json
 
+      # Headers that Theia's native modules compile against on Linux.
+      - name: Install system libraries
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxkbfile-dev libsecret-1-dev
+
       # A full install, as on a workstation: it downloads Electron and compiles the native modules its build reads.
       - name: Install
         working-directory: workbench
