@@ -50,9 +50,12 @@ jobs:
         working-directory: workbench
         run: npm run build -w candle-workbench
 
+      # The Electron build checks Electron's ffmpeg with a native module, compiled by its skipped install script.
       - name: Build the Electron app
         working-directory: workbench
-        run: npm run build -w electron-app
+        run: |
+          npm rebuild @theia/ffmpeg
+          npm run build -w electron-app
 
       # Also publishes the engine to WebAssembly.
       - name: Build the browser app
