@@ -41,21 +41,18 @@ jobs:
           cache: npm
           cache-dependency-path: workbench/package-lock.json
 
-      # Scripts are skipped: they only download and rebuild Electron, which these builds do not run.
+      # A full install, as on a workstation: it downloads Electron and compiles the native modules its build reads.
       - name: Install
         working-directory: workbench
-        run: npm ci --ignore-scripts
+        run: npm ci
 
       - name: Build the extension
         working-directory: workbench
         run: npm run build -w candle-workbench
 
-      # The Electron build checks Electron's ffmpeg with a native module, compiled by its skipped install script.
       - name: Build the Electron app
         working-directory: workbench
-        run: |
-          npm rebuild @theia/ffmpeg
-          npm run build -w electron-app
+        run: npm run build -w electron-app
 
       # Also publishes the engine to WebAssembly.
       - name: Build the browser app
