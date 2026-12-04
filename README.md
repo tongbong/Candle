@@ -9,7 +9,9 @@ et on passe des ordres simulés (achat/vente, stop, objectif) avec suivi du P&L.
 server/                  Service C# (.NET 10)
   Candle.Core/           Domaine : bougies, moteur de replay, simulateur d'ordres (sans dépendance web)
   Candle.Core.Tests/     Tests xUnit du simulateur et du replay
-  Candle.Api/            API HTTP sur http://localhost:5120 : données Binance / Yahoo, sessions de replay
+  Candle.Engine/         Données Binance / Yahoo, sessions de replay et contrat JSON, communs aux deux hôtes
+  Candle.Api/            API HTTP sur http://localhost:5120, utilisée par l'application Electron
+  Candle.Wasm/           Le même moteur compilé en WebAssembly, appelé depuis la page (version navigateur)
 workbench/               Application Theia (Electron)
   candle-workbench/      Extension Theia : widget « Replay » avec lightweight-charts
   electron-app/          Application Electron qui assemble Theia + l'extension

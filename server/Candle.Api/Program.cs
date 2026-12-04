@@ -1,16 +1,17 @@
-using System.Text.Json.Serialization;
 using Candle.Api;
-using Candle.Api.MarketData;
-using Candle.Api.Sessions;
 using Candle.Core.Trading;
+using Candle.Engine.Json;
+using Candle.Engine.MarketData;
+using Candle.Engine.Sessions;
 using Microsoft.AspNetCore.Diagnostics;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
-    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase));
-    options.SerializerOptions.Converters.Add(new UnixTimeConverter());
+    options.SerializerOptions.TypeInfoResolverChain.Insert(0, CandleJsonContext.Default);
+    foreach (var converter in CandleJsonContext.Default.Options.Converters)
+        options.SerializerOptions.Converters.Add(converter);
 });
 builder.Services.AddProblemDetails();
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
@@ -25,8 +26,11 @@ builder.Services.AddHttpClient<YahooProvider>(http =>
 });
 builder.Services.AddTransient<IMarketDataProvider>(sp => sp.GetRequiredService<BinanceProvider>());
 builder.Services.AddTransient<IMarketDataProvider>(sp => sp.GetRequiredService<YahooProvider>());
+builder.Services.AddSingleton(new MarketDataOptions(Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "candle", "cache")));
 builder.Services.AddSingleton<MarketDataService>();
 builder.Services.AddSingleton<SessionService>();
+builder.Services.AddSingleton<CandleService>();
 
 var app = builder.Build();
 

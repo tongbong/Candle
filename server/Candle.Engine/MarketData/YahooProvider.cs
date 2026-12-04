@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Candle.Core.Market;
 
-namespace Candle.Api.MarketData;
+namespace Candle.Engine.MarketData;
 
 /// <summary>
 /// Stocks, indices and forex from Yahoo Finance's unofficial chart API, in daily and weekly bars.

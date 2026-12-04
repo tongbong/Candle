@@ -1,11 +1,11 @@
 using System.Collections.Concurrent;
-using Candle.Api.MarketData;
+using Candle.Engine.MarketData;
 using Candle.Core.Indicators;
 using Candle.Core.Market;
 using Candle.Core.Replay;
 using Candle.Core.Trading;
 
-namespace Candle.Api.Sessions;
+namespace Candle.Engine.Sessions;
 
 public sealed record CreateSessionRequest(
     string Provider,

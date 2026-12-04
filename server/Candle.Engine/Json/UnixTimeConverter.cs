@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Candle.Api;
+namespace Candle.Engine.Json;
 
 /// <summary>Serialises timestamps as Unix seconds, the format lightweight-charts consumes directly.</summary>
 public sealed class UnixTimeConverter : JsonConverter<DateTimeOffset>

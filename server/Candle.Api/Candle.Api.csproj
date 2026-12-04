@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Candle.Core\Candle.Core.csproj" />
+    <ProjectReference Include="..\Candle.Engine\Candle.Engine.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

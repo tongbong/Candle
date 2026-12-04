@@ -1,13 +1,17 @@
 using System.Text.Json;
 using Candle.Core.Market;
+using Candle.Engine.Json;
+using Microsoft.Extensions.Logging;
 
-namespace Candle.Api.MarketData;
+namespace Candle.Engine.MarketData;
+
+/// <param name="CacheDirectory">Where complete windows are kept between runs; none in the browser.</param>
+public sealed record MarketDataOptions(string? CacheDirectory);
 
 /// <summary>Routes requests to the right provider and caches complete (past) windows on disk.</summary>
-public sealed class MarketDataService(IEnumerable<IMarketDataProvider> providers, ILogger<MarketDataService> logger)
+public sealed class MarketDataService(IEnumerable<IMarketDataProvider> providers, MarketDataOptions options,
+    ILogger<MarketDataService> logger)
 {
-    private static readonly string CacheDirectory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "candle", "cache");
 
     /// <summary>Changes whenever the bars of a provider change, so that older cached files are ignored.</summary>
     private const int CacheVersion = 2;
@@ -28,23 +32,25 @@ public sealed class MarketDataService(IEnumerable<IMarketDataProvider> providers
         if (!provider.Intervals.Contains(interval))
             throw new ArgumentException($"{provider.Name} ne fournit pas l'intervalle {interval}.");
 
-        var file = Path.Combine(CacheDirectory,
-            $"v{CacheVersion}_{provider.Name}_{Sanitize(symbol)}_{interval}_{from.ToUnixTimeSeconds()}_{to.ToUnixTimeSeconds()}.json");
-        if (File.Exists(file))
+        var file = options.CacheDirectory is { } directory
+            ? Path.Combine(directory,
+                $"v{CacheVersion}_{provider.Name}_{Sanitize(symbol)}_{interval}_{from.ToUnixTimeSeconds()}_{to.ToUnixTimeSeconds()}.json")
+            : null;
+        if (file is not null && File.Exists(file))
         {
             await using var cached = File.OpenRead(file);
-            return (await JsonSerializer.DeserializeAsync<List<Bar>>(cached, cancellationToken: ct))!;
+            return (await JsonSerializer.DeserializeAsync(cached, CandleJsonContext.Default.ListBar, ct))!;
         }
 
         var bars = await provider.GetBarsAsync(symbol, interval, from, to, ct);
         logger.LogInformation("Fetched {Count} {Interval} bars of {Symbol} from {Provider}", bars.Count, interval, symbol, provider.Name);
 
         // A window reaching into the present is still growing, so only past windows are cached.
-        if (to < DateTimeOffset.UtcNow && bars.Count > 0)
+        if (file is not null && to < DateTimeOffset.UtcNow && bars.Count > 0)
         {
-            Directory.CreateDirectory(CacheDirectory);
+            Directory.CreateDirectory(options.CacheDirectory!);
             await using var output = File.Create(file);
-            await JsonSerializer.SerializeAsync(output, bars, cancellationToken: ct);
+            await JsonSerializer.SerializeAsync(output, bars.ToList(), CandleJsonContext.Default.ListBar, ct);
         }
 
         return bars;

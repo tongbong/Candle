@@ -1,6 +1,6 @@
 using Candle.Core.Market;
 
-namespace Candle.Api.MarketData;
+namespace Candle.Engine.MarketData;
 
 public interface IMarketDataProvider
 {

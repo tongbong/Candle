@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Candle.Core.Market;
 
-namespace Candle.Api.MarketData;
+namespace Candle.Engine.MarketData;
 
 /// <summary>Spot klines from Binance's public market-data endpoint (no API key needed).</summary>
 public sealed class BinanceProvider(HttpClient http) : IMarketDataProvider
