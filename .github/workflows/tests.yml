@@ -1,0 +1,64 @@
+# Checks every pull request into main: the engine's tests, then the workbench builds (Electron and browser).
+name: Tests
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test
+        run: dotnet test
+
+  workbench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workbench/package-lock.json
+
+      # Headers that Theia's native modules compile against on Linux.
+      - name: Install system libraries
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxkbfile-dev libsecret-1-dev
+
+      # A full install, as on a workstation: it downloads Electron and compiles the native modules its build reads.
+      - name: Install
+        working-directory: workbench
+        run: npm ci
+
+      - name: Build the extension
+        working-directory: workbench
+        run: npm run build -w candle-workbench
+
+      - name: Build the Electron app
+        working-directory: workbench
+        run: npm run build -w electron-app
+
+      # Also publishes the engine to WebAssembly.
+      - name: Build the browser app
+        working-directory: workbench
+        run: npm run build -w browser-only-app
