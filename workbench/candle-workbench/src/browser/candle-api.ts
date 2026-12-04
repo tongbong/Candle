@@ -1,6 +1,3 @@
-import { injectable } from '@theia/core/shared/inversify';
-import { CANDLE_SERVER_URL } from '../common/candle-server';
-
 export type Side = 'long' | 'short';
 export type ExitReason = 'manual' | 'stopLoss' | 'takeProfit' | 'endOfData';
 
@@ -142,65 +139,21 @@ export interface OrderRequest {
 
 export class CandleApiError extends Error { }
 
-@injectable()
-export class CandleApi {
-
-    providers(): Promise<ProviderInfo[]> {
-        return this.request('GET', '/api/providers');
-    }
-
-    searchSymbols(provider: string, query: string): Promise<SymbolInfo[]> {
-        return this.request('GET', `/api/providers/${provider}/symbols?q=${encodeURIComponent(query)}`);
-    }
-
-    createSession(request: CreateSessionRequest): Promise<Session> {
-        return this.request('POST', '/api/sessions', request);
-    }
-
-    deleteSession(id: string): Promise<void> {
-        return this.request('DELETE', `/api/sessions/${id}`);
-    }
-
+/**
+ * The replay and trading service the workbench talks to. The Electron app reaches Candle.Api over HTTP;
+ * a browser-only build can run the same engine in the page.
+ */
+export const CandleApi = Symbol('CandleApi');
+export interface CandleApi {
+    providers(): Promise<ProviderInfo[]>;
+    searchSymbols(provider: string, query: string): Promise<SymbolInfo[]>;
+    createSession(request: CreateSessionRequest): Promise<Session>;
+    deleteSession(id: string): Promise<void>;
     /** Replaces the session's indicators and returns their values for all visible bars. */
-    setIndicators(id: string, indicators: IndicatorDefinition[]): Promise<IndicatorValues[]> {
-        return this.request('PUT', `/api/sessions/${id}/indicators`, indicators);
-    }
-
-    step(id: string, count = 1): Promise<StepResult> {
-        return this.request('POST', `/api/sessions/${id}/step?count=${count}`);
-    }
-
-    placeOrder(id: string, order: OrderRequest): Promise<Account> {
-        return this.request('POST', `/api/sessions/${id}/orders`, order);
-    }
-
-    cancelPendingOrder(id: string): Promise<Account> {
-        return this.request('DELETE', `/api/sessions/${id}/orders/pending`);
-    }
-
-    closePosition(id: string): Promise<Account> {
-        return this.request('POST', `/api/sessions/${id}/close`);
-    }
-
-    setStops(id: string, stopLoss?: number, takeProfit?: number): Promise<Account> {
-        return this.request('PUT', `/api/sessions/${id}/stops`, { stopLoss, takeProfit });
-    }
-
-    protected async request<T>(method: string, path: string, body?: unknown): Promise<T> {
-        let response: Response;
-        try {
-            response = await fetch(CANDLE_SERVER_URL + path, {
-                method,
-                headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-                body: body === undefined ? undefined : JSON.stringify(body)
-            });
-        } catch {
-            throw new CandleApiError(`Serveur Candle injoignable sur ${CANDLE_SERVER_URL}. Consultez la sortie de l'application pour voir pourquoi il n'a pas démarré.`);
-        }
-        if (!response.ok) {
-            const problem = await response.json().catch(() => undefined);
-            throw new CandleApiError(problem?.detail ?? `Erreur HTTP ${response.status}`);
-        }
-        return response.status === 204 ? undefined as T : response.json();
-    }
+    setIndicators(id: string, indicators: IndicatorDefinition[]): Promise<IndicatorValues[]>;
+    step(id: string, count?: number): Promise<StepResult>;
+    placeOrder(id: string, order: OrderRequest): Promise<Account>;
+    cancelPendingOrder(id: string): Promise<Account>;
+    closePosition(id: string): Promise<Account>;
+    setStops(id: string, stopLoss?: number, takeProfit?: number): Promise<Account>;
 }

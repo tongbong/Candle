@@ -8,12 +8,14 @@ import { TabBarToolbarContribution } from '@theia/core/lib/browser/shell/tab-bar
 import { FrontendApplicationContribution } from '@theia/core/lib/browser/frontend-application-contribution';
 import { WidgetFactory } from '@theia/core/lib/browser/widget-manager';
 import { CandleApi } from './candle-api';
+import { HttpCandleApi } from './http-candle-api';
 import { CandleWorkbenchContribution } from './candle-workbench-contribution';
 import { CandleChartOptions, CandleWorkbenchWidget } from './candle-workbench-widget';
 import { DrawingStore } from './drawing-store';
 
 export default new ContainerModule(bind => {
-    bind(CandleApi).toSelf().inSingletonScope();
+    bind(HttpCandleApi).toSelf().inSingletonScope();
+    bind(CandleApi).toService(HttpCandleApi);
     bind(DrawingStore).toSelf().inSingletonScope();
     bind(WidgetFactory).toDynamicValue(ctx => ({
         id: CandleWorkbenchWidget.ID,
