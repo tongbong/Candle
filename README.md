@@ -55,7 +55,7 @@ Tests : `dotnet test`
 ### Version navigateur
 
 https://tongbong.github.io/Candle/ : le moteur (`Candle.Wasm`) tourne en WebAssembly dans la page, sans
-serveur. Chaque push sur `master` la reconstruit et la publie (`.github/workflows/pages.yml`).
+serveur. Chaque push sur `main` la reconstruit et la publie (`.github/workflows/pages.yml`).
 
 ```sh
 cd workbench
