@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Two candles: a rising one and a falling one. -->
+  <rect width="32" height="32" rx="6" fill="#1e1e1e"/>
+  <path d="M10 4v24" stroke="#26a69a" stroke-width="2"/>
+  <rect x="6" y="10" width="8" height="12" rx="1" fill="#26a69a"/>
+  <path d="M22 6v20" stroke="#ef5350" stroke-width="2"/>
+  <rect x="18" y="9" width="8" height="10" rx="1" fill="#ef5350"/>
+</svg>

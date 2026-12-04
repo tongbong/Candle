@@ -22,7 +22,7 @@
     "@theia/cli": "1.77.0"
   },
   "scripts": {
-    "build": "theia build --mode development && node copy-engine.mjs",
-    "build:prod": "theia build && node copy-engine.mjs"
+    "build": "theia build --mode development && node copy-engine.mjs && node add-favicon.mjs",
+    "build:prod": "theia build && node copy-engine.mjs && node add-favicon.mjs"
   }
 }
