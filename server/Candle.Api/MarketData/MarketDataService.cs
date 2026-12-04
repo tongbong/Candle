@@ -9,6 +9,9 @@ public sealed class MarketDataService(IEnumerable<IMarketDataProvider> providers
     private static readonly string CacheDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "candle", "cache");
 
+    /// <summary>Changes whenever the bars of a provider change, so that older cached files are ignored.</summary>
+    private const int CacheVersion = 2;
+
     private readonly Dictionary<string, IMarketDataProvider> _providers = providers.ToDictionary(p => p.Name);
 
     public IEnumerable<IMarketDataProvider> Providers => _providers.Values;
@@ -26,7 +29,7 @@ public sealed class MarketDataService(IEnumerable<IMarketDataProvider> providers
             throw new ArgumentException($"{provider.Name} ne fournit pas l'intervalle {interval}.");
 
         var file = Path.Combine(CacheDirectory,
-            $"{provider.Name}_{Sanitize(symbol)}_{interval}_{from.ToUnixTimeSeconds()}_{to.ToUnixTimeSeconds()}.json");
+            $"v{CacheVersion}_{provider.Name}_{Sanitize(symbol)}_{interval}_{from.ToUnixTimeSeconds()}_{to.ToUnixTimeSeconds()}.json");
         if (File.Exists(file))
         {
             await using var cached = File.OpenRead(file);

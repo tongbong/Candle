@@ -108,8 +108,10 @@ plus longue période utilisée (le panneau le signale).
 Les données téléchargées sont mises en cache dans `%LOCALAPPDATA%\candle\cache`.
 Les unités disponibles sont le jour et la semaine.
 
-Les cours Yahoo sont ajustés des divisions d'actions : Apple cotait ~109 $ début 2015, soit ~27 $ après la
-division par 4 de 2020.
+Les cours Yahoo sont ajustés des divisions d'actions et des dividendes, comme sur ProRealTime (à quelques
+dixièmes de % près) : Apple cotait ~109 $ début 2015, soit ~27 $ après la division par 4 de 2020, un peu moins
+une fois les dividendes déduits. Les volumes ne sont pas ajustés. Les semaines vont du lundi au vendredi et
+portent la date de leur premier jour ; l'historique s'arrête à la dernière bougie terminée avant le départ.
 
 ## Tracés
 

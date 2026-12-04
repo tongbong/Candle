@@ -49,8 +49,11 @@ public sealed class SessionService(MarketDataService marketData)
             throw new ArgumentException("La date de départ doit être dans le passé.");
 
         var bars = await marketData.GetBarsAsync(provider.Name, request.Symbol.Trim(), request.Interval, from, to, ct);
-        var history = bars.Where(b => b.Time < request.Start).TakeLast(request.Warmup ?? int.MaxValue).ToList();
-        var future = bars.Where(b => b.Time >= request.Start).Take(request.Count).ToList();
+        // Only bars over before the start day are history: the week of the start would otherwise show days
+        // still to come.
+        var startDay = DateOnly.FromDateTime(request.Start.UtcDateTime);
+        var history = bars.Where(b => LastDay(b, request.Interval) < startDay).TakeLast(request.Warmup ?? int.MaxValue).ToList();
+        var future = bars.Where(b => LastDay(b, request.Interval) >= startDay).Take(request.Count).ToList();
         if (history.Count == 0)
             throw new MarketDataException("Aucune donnée avant la date de départ : symbole inconnu ou historique indisponible.");
         if (future.Count == 0)
@@ -108,4 +111,14 @@ public sealed class SessionService(MarketDataService marketData)
     public bool Delete(Guid id) => _sessions.TryRemove(id, out _);
 
     private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a < b ? a : b;
+
+    /// <summary>
+    /// Last calendar day a bar covers: its own day, or the Sunday ending its week. Bars are stamped at
+    /// midnight or at the opening on the exchange's clock, so their day is taken 12 hours later in UTC.
+    /// </summary>
+    private static DateOnly LastDay(Bar bar, string interval)
+    {
+        var day = DateOnly.FromDateTime(bar.Time.UtcDateTime.AddHours(12));
+        return interval == "1w" ? day.AddDays(6 - ((int)day.DayOfWeek + 6) % 7) : day;
+    }
 }

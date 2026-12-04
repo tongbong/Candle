@@ -5,27 +5,30 @@ namespace Candle.Api.MarketData;
 
 /// <summary>
 /// Stocks, indices and forex from Yahoo Finance's unofficial chart API, in daily and weekly bars.
+/// Prices are adjusted for splits and dividends, as ProRealTime shows them.
 /// </summary>
 public sealed class YahooProvider(HttpClient http) : IMarketDataProvider
 {
-    private static readonly Dictionary<string, string> YahooIntervals = new()
-    {
-        ["1d"] = "1d", ["1w"] = "1wk",
-    };
-
     public string Name => "yahoo";
 
-    public IReadOnlyCollection<string> Intervals => YahooIntervals.Keys;
+    public IReadOnlyCollection<string> Intervals => ["1d", "1w"];
 
     // Markets trade 5 days a week, with holidays.
     public double CalendarFactor(string interval) => interval == "1d" ? 1.6 : 1.1;
 
     public async Task<IReadOnlyList<Bar>> GetBarsAsync(string symbol, string interval, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
     {
-        if (!YahooIntervals.TryGetValue(interval, out var yahooInterval))
+        if (!Intervals.Contains(interval))
             throw new MarketDataException($"Yahoo ne fournit pas l'intervalle {interval}.");
 
-        var url = $"v8/finance/chart/{Uri.EscapeDataString(symbol)}?interval={yahooInterval}"
+        var daily = await GetDailyBarsAsync(symbol, from, to, ct);
+        // Yahoo's own weeks start on the first day requested, not on Mondays.
+        return interval == "1w" ? WeeklyBars.FromDaily(daily) : daily;
+    }
+
+    private async Task<List<Bar>> GetDailyBarsAsync(string symbol, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
+    {
+        var url = $"v8/finance/chart/{Uri.EscapeDataString(symbol)}?interval=1d"
                   + $"&period1={from.ToUnixTimeSeconds()}&period2={to.ToUnixTimeSeconds()}&includePrePost=false";
         using var response = await http.GetAsync(url, ct);
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
@@ -47,6 +50,10 @@ public sealed class YahooProvider(HttpClient http) : IMarketDataProvider
         var low = quote.GetProperty("low");
         var close = quote.GetProperty("close");
         var volume = quote.GetProperty("volume");
+        // Close adjusted for splits and dividends; missing for some instruments, which are left as they are.
+        var adjustedClose = result.GetProperty("indicators").TryGetProperty("adjclose", out var adjusted)
+            ? adjusted[0].GetProperty("adjclose")
+            : default;
 
         var bars = new List<Bar>(timestamps.GetArrayLength());
         for (var i = 0; i < timestamps.GetArrayLength(); i++)
@@ -59,8 +66,14 @@ public sealed class YahooProvider(HttpClient http) : IMarketDataProvider
             if (time < from || time >= to)
                 continue;
 
+            // The same factor scales the whole bar, as the adjustment does to the close. Volumes are not adjusted.
+            var factor = adjustedClose.ValueKind == JsonValueKind.Array && adjustedClose[i].ValueKind == JsonValueKind.Number
+                         && close[i].GetDouble() != 0
+                ? adjustedClose[i].GetDouble() / close[i].GetDouble()
+                : 1;
             bars.Add(new Bar(time,
-                Round(open[i].GetDouble()), Round(high[i].GetDouble()), Round(low[i].GetDouble()), Round(close[i].GetDouble()),
+                Round(open[i].GetDouble() * factor), Round(high[i].GetDouble() * factor),
+                Round(low[i].GetDouble() * factor), Round(close[i].GetDouble() * factor),
                 volume[i].ValueKind == JsonValueKind.Null ? 0m : volume[i].GetDecimal()));
         }
 
