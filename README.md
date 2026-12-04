@@ -67,6 +67,15 @@ directement à la page ; Yahoo n'envoie pas d'en-têtes CORS et passe par un rel
 `MARKET_DATA_URLS.yahoo` dans `candle-workbench/src/browser-only/wasm-candle-api.ts`. Sans ce relais,
 seule la source Binance fonctionne.
 
+Le relais est un worker Cloudflare (`worker/`), déployé sur https://candle.francois-tanguy.workers.dev/.
+Il ne relaie que la recherche et l'historique de Yahoo, ajoute les en-têtes CORS pour les origines de
+`ALLOWED_ORIGINS` et garde les réponses une heure en cache. Pour le redéployer :
+
+```sh
+cd worker
+npx wrangler deploy
+```
+
 ## Utilisation
 
 1. Choisir la source (Yahoo par défaut, pour actions / indices / forex ; Binance pour la crypto), puis le

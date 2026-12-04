@@ -1,0 +1,4 @@
+# Deployed as https://candle.<account>.workers.dev: `npx wrangler deploy` from this folder.
+name = "candle"
+main = "worker.js"
+compatibility_date = "2026-12-01"
