@@ -10,8 +10,8 @@ import {
  */
 export const MARKET_DATA_URLS = {
     binance: 'https://data-api.binance.vision/',
-    // TODO: replace with the Cloudflare worker's address once it is deployed.
-    yahoo: 'https://query1.finance.yahoo.com/',
+    // Cloudflare worker relaying Yahoo's search and chart routes, with CORS headers for this site.
+    yahoo: 'https://candle.francois-tanguy.workers.dev/',
 };
 
 /** The functions Candle.Wasm exports (server/Candle.Wasm/CandleExports.cs). Arguments and results are JSON. */
