@@ -1,0 +1,1502 @@
+{
+ "all": [
+  {
+   "nom": "Biseau descendant",
+   "x0": 53,
+   "y0": 0.078439,
+   "pente": -0.0011296999999999998,
+   "x_cassure": 83,
+   "x_fin": 123,
+   "contacts": [
+    53,
+    67,
+    69,
+    73,
+    80
+   ],
+   "support": {
+    "x0": 47,
+    "y0": 0.06096,
+    "x1": 83,
+    "y1": 0.03672821052631579,
+    "contacts": [
+     47,
+     49,
+     66
+    ]
+   },
+   "pullbacks": [
+    86
+   ],
+   "ratee": null,
+   "pente_pct": -2.5359163149860815,
+   "n_sommets": 5,
+   "n_creux": 3
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 134,
+   "y0": 0.168387,
+   "pente": -0.0036472222222222244,
+   "x_cassure": 158,
+   "x_fin": 198,
+   "contacts": [
+    134,
+    143,
+    157
+   ],
+   "support": null,
+   "pullbacks": [],
+   "ratee": null,
+   "pente_pct": -4.510892792603378,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Biseau descendant",
+   "x0": 178,
+   "y0": 0.117232,
+   "pente": -0.0009648421052631579,
+   "x_cassure": 208,
+   "x_fin": 248,
+   "contacts": [
+    178,
+    191,
+    197,
+    201
+   ],
+   "support": {
+    "x0": 185,
+    "y0": 0.082701,
+    "x1": 208,
+    "y1": 0.07355006666666666,
+    "contacts": [
+     185,
+     186,
+     190,
+     200
+    ]
+   },
+   "pullbacks": [
+    209
+   ],
+   "ratee": 221,
+   "pente_pct": -1.0928505682441423,
+   "n_sommets": 4,
+   "n_creux": 4
+  },
+  {
+   "nom": "Triangle descendant",
+   "x0": 222,
+   "y0": 0.079291,
+   "pente": -0.0002507647058823531,
+   "x_cassure": 262,
+   "x_fin": 302,
+   "contacts": [
+    222,
+    227,
+    232,
+    256,
+    260
+   ],
+   "support": {
+    "x0": 235,
+    "y0": 0.050303,
+    "x1": 262,
+    "y1": 0.050303,
+    "contacts": [
+     235,
+     244,
+     247,
+     251,
+     252
+    ]
+   },
+   "pullbacks": [],
+   "ratee": null,
+   "pente_pct": -0.3620606627841899,
+   "n_sommets": 5,
+   "n_creux": 5
+  },
+  {
+   "nom": "Triangle symétrique",
+   "x0": 286,
+   "y0": 0.13343,
+   "pente": -0.0005861249999999998,
+   "x_cassure": 308,
+   "x_fin": 348,
+   "contacts": [
+    286,
+    290,
+    302,
+    305
+   ],
+   "support": {
+    "x0": 278,
+    "y0": 0.089523,
+    "x1": 308,
+    "y1": 0.11350049999999999,
+    "contacts": [
+     278,
+     294,
+     300,
+     303
+    ]
+   },
+   "pullbacks": [
+    311
+   ],
+   "ratee": null,
+   "pente_pct": -0.4862685397010417,
+   "n_sommets": 4,
+   "n_creux": 4
+  },
+  {
+   "nom": "Triangle descendant",
+   "x0": 356,
+   "y0": 0.408687,
+   "pente": -0.0021822558139534885,
+   "x_cassure": 406,
+   "x_fin": 446,
+   "contacts": [
+    356,
+    395,
+    399
+   ],
+   "support": {
+    "x0": 371,
+    "y0": 0.262199,
+    "x1": 406,
+    "y1": 0.25250400000000006,
+    "contacts": [
+     371,
+     374,
+     382,
+     383,
+     389
+    ]
+   },
+   "pullbacks": [],
+   "ratee": 408,
+   "pente_pct": -0.7284524989770366,
+   "n_sommets": 3,
+   "n_creux": 5
+  },
+  {
+   "nom": "Élargissement",
+   "x0": 461,
+   "y0": 0.350805,
+   "pente": -0.0017134999999999993,
+   "x_cassure": 497,
+   "x_fin": 537,
+   "contacts": [
+    461,
+    485,
+    488,
+    491,
+    494
+   ],
+   "support": {
+    "x0": 446,
+    "y0": 0.274422,
+    "x1": 497,
+    "y1": 0.19190564516129033,
+    "contacts": [
+     446,
+     450,
+     477
+    ]
+   },
+   "pullbacks": [
+    498,
+    504
+   ],
+   "ratee": 505,
+   "pente_pct": -0.5926625368792778,
+   "n_sommets": 5,
+   "n_creux": 3
+  },
+  {
+   "nom": "Triangle symétrique",
+   "x0": 539,
+   "y0": 0.518801,
+   "pente": -0.004231571428571427,
+   "x_cassure": 576,
+   "x_fin": 616,
+   "contacts": [
+    539,
+    567,
+    570
+   ],
+   "support": {
+    "x0": 514,
+    "y0": 0.170821,
+    "x1": 576,
+    "y1": 0.35932918181818185,
+    "contacts": [
+     514,
+     550,
+     565,
+     569,
+     573
+    ]
+   },
+   "pullbacks": [],
+   "ratee": null,
+   "pente_pct": -1.1681909426848551,
+   "n_sommets": 3,
+   "n_creux": 5
+  },
+  {
+   "nom": "Biseau descendant",
+   "x0": 585,
+   "y0": 0.500305,
+   "pente": -0.004871137931034484,
+   "x_cassure": 618,
+   "x_fin": 658,
+   "contacts": [
+    585,
+    596,
+    614
+   ],
+   "support": {
+    "x0": 562,
+    "y0": 0.330929,
+    "x1": 618,
+    "y1": 0.2962496,
+    "contacts": [
+     562,
+     565,
+     602,
+     608
+    ]
+   },
+   "pullbacks": [
+    619
+   ],
+   "ratee": null,
+   "pente_pct": -1.4345548759917328,
+   "n_sommets": 3,
+   "n_creux": 4
+  },
+  {
+   "nom": "Élargissement",
+   "x0": 689,
+   "y0": 0.279644,
+   "pente": -0.00016177777777777715,
+   "x_cassure": 722,
+   "x_fin": 762,
+   "contacts": [
+    689,
+    692,
+    716
+   ],
+   "support": {
+    "x0": 684,
+    "y0": 0.209437,
+    "x1": 722,
+    "y1": 0.1620295217391304,
+    "contacts": [
+     684,
+     697,
+     707
+    ]
+   },
+   "pullbacks": [
+    730,
+    743
+   ],
+   "ratee": 744,
+   "pente_pct": -0.05897726296892167,
+   "n_sommets": 3,
+   "n_creux": 3
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 735,
+   "y0": 0.355056,
+   "pente": -0.005082599999999993,
+   "x_cassure": 749,
+   "x_fin": 789,
+   "contacts": [
+    735,
+    740,
+    748
+   ],
+   "support": null,
+   "pullbacks": [
+    751
+   ],
+   "ratee": null,
+   "pente_pct": -1.7902807894058292,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Biseau descendant",
+   "x0": 779,
+   "y0": 0.316562,
+   "pente": -0.0064145000000000035,
+   "x_cassure": 800,
+   "x_fin": 840,
+   "contacts": [
+    779,
+    782,
+    787,
+    793
+   ],
+   "support": {
+    "x0": 755,
+    "y0": 0.304558,
+    "x1": 800,
+    "y1": 0.17642405263157893,
+    "contacts": [
+     755,
+     774,
+     790
+    ]
+   },
+   "pullbacks": [
+    801
+   ],
+   "ratee": null,
+   "pente_pct": -3.527212240353027,
+   "n_sommets": 4,
+   "n_creux": 3
+  },
+  {
+   "nom": "Élargissement",
+   "x0": 805,
+   "y0": 0.215747,
+   "pente": -0.0019302666666666671,
+   "x_cassure": 826,
+   "x_fin": 866,
+   "contacts": [
+    805,
+    820,
+    823
+   ],
+   "support": {
+    "x0": 790,
+    "y0": 0.200686,
+    "x1": 826,
+    "y1": 0.078979,
+    "contacts": [
+     790,
+     798,
+     814
+    ]
+   },
+   "pullbacks": [
+    829,
+    836,
+    838
+   ],
+   "ratee": 839,
+   "pente_pct": -1.1016786959448228,
+   "n_sommets": 3,
+   "n_creux": 3
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 827,
+   "y0": 0.207341,
+   "pente": -0.00235364,
+   "x_cassure": 866,
+   "x_fin": 906,
+   "contacts": [
+    827,
+    831,
+    837,
+    852,
+    857
+   ],
+   "support": null,
+   "pullbacks": [
+    867
+   ],
+   "ratee": null,
+   "pente_pct": -2.0369186970311484,
+   "n_sommets": 5,
+   "n_creux": 0
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 869,
+   "y0": 0.220883,
+   "pente": -0.0032476818181818175,
+   "x_cassure": 893,
+   "x_fin": 933,
+   "contacts": [
+    869,
+    879,
+    891
+   ],
+   "support": null,
+   "pullbacks": [
+    896
+   ],
+   "ratee": null,
+   "pente_pct": -2.272081153705499,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 1038,
+   "y0": 0.343699,
+   "pente": -0.0005746923076923038,
+   "x_cassure": 1058,
+   "x_fin": 1098,
+   "contacts": [
+    1038,
+    1051,
+    1056
+   ],
+   "support": null,
+   "pullbacks": [
+    1059
+   ],
+   "ratee": 1060,
+   "pente_pct": -0.17299319442781647,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 1064,
+   "y0": 0.405267,
+   "pente": -0.001295111111111111,
+   "x_cassure": 1103,
+   "x_fin": 1143,
+   "contacts": [
+    1064,
+    1095,
+    1100
+   ],
+   "support": null,
+   "pullbacks": [
+    1104
+   ],
+   "ratee": 1106,
+   "pente_pct": -0.36506923818731973,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Biseau descendant",
+   "x0": 1126,
+   "y0": 0.280788,
+   "pente": -0.0015109444444444437,
+   "x_cassure": 1169,
+   "x_fin": 1209,
+   "contacts": [
+    1126,
+    1143,
+    1158,
+    1160,
+    1162
+   ],
+   "support": {
+    "x0": 1135,
+    "y0": 0.209956,
+    "x1": 1169,
+    "y1": 0.1881576129032258,
+    "contacts": [
+     1135,
+     1149,
+     1154,
+     1166
+    ]
+   },
+   "pullbacks": [],
+   "ratee": null,
+   "pente_pct": -0.7001031993869298,
+   "n_sommets": 5,
+   "n_creux": 4
+  },
+  {
+   "nom": "Triangle symétrique",
+   "x0": 1267,
+   "y0": 1.314128,
+   "pente": -0.009632846153846152,
+   "x_cassure": 1283,
+   "x_fin": 1323,
+   "contacts": [
+    1267,
+    1276,
+    1280
+   ],
+   "support": {
+    "x0": 1254,
+    "y0": 0.920517,
+    "x1": 1283,
+    "y1": 1.0836658823529413,
+    "contacts": [
+     1254,
+     1271,
+     1278
+    ]
+   },
+   "pullbacks": [],
+   "ratee": null,
+   "pente_pct": -0.8304160097273,
+   "n_sommets": 3,
+   "n_creux": 3
+  },
+  {
+   "nom": "Élargissement",
+   "x0": 1315,
+   "y0": 2.181745,
+   "pente": -0.0038983043478260865,
+   "x_cassure": 1343,
+   "x_fin": 1383,
+   "contacts": [
+    1315,
+    1321,
+    1338
+   ],
+   "support": {
+    "x0": 1313,
+    "y0": 1.879888,
+    "x1": 1343,
+    "y1": 1.3606711818181818,
+    "contacts": [
+     1313,
+     1320,
+     1335
+    ]
+   },
+   "pullbacks": [
+    1344
+   ],
+   "ratee": null,
+   "pente_pct": -0.1880883187946908,
+   "n_sommets": 3,
+   "n_creux": 3
+  },
+  {
+   "nom": "Élargissement",
+   "x0": 1434,
+   "y0": 5.677022,
+   "pente": -0.0351483125,
+   "x_cassure": 1485,
+   "x_fin": 1525,
+   "contacts": [
+    1434,
+    1439,
+    1444,
+    1482
+   ],
+   "support": {
+    "x0": 1420,
+    "y0": 3.450147,
+    "x1": 1485,
+    "y1": 1.6021990312500003,
+    "contacts": [
+     1420,
+     1452,
+     1458
+    ]
+   },
+   "pullbacks": [],
+   "ratee": null,
+   "pente_pct": -0.9048446896445288,
+   "n_sommets": 4,
+   "n_creux": 3
+  },
+  {
+   "nom": "Élargissement",
+   "x0": 1575,
+   "y0": 10.905739,
+   "pente": -0.03217833333333372,
+   "x_cassure": 1595,
+   "x_fin": 1635,
+   "contacts": [
+    1575,
+    1578,
+    1581,
+    1585
+   ],
+   "support": {
+    "x0": 1576,
+    "y0": 10.093408,
+    "x1": 1595,
+    "y1": 8.846989,
+    "contacts": [
+     1576,
+     1579,
+     1584
+    ]
+   },
+   "pullbacks": [
+    1596
+   ],
+   "ratee": null,
+   "pente_pct": -0.31356258975317414,
+   "n_sommets": 4,
+   "n_creux": 3
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 1658,
+   "y0": 21.162848,
+   "pente": -0.294052181818182,
+   "x_cassure": 1684,
+   "x_fin": 1724,
+   "contacts": [
+    1658,
+    1669,
+    1673,
+    1679
+   ],
+   "support": null,
+   "pullbacks": [
+    1686
+   ],
+   "ratee": 1688,
+   "pente_pct": -2.175345823314554,
+   "n_sommets": 4,
+   "n_creux": 0
+  },
+  {
+   "nom": "Triangle descendant",
+   "x0": 1821,
+   "y0": 27.702066,
+   "pente": -0.10054613043478255,
+   "x_cassure": 1860,
+   "x_fin": 1900,
+   "contacts": [
+    1821,
+    1826,
+    1844
+   ],
+   "support": {
+    "x0": 1811,
+    "y0": 20.583016,
+    "x1": 1860,
+    "y1": 20.820421,
+    "contacts": [
+     1811,
+     1833,
+     1848,
+     1855
+    ]
+   },
+   "pullbacks": [
+    1866
+   ],
+   "ratee": null,
+   "pente_pct": -0.42280440661328783,
+   "n_sommets": 3,
+   "n_creux": 4
+  },
+  {
+   "nom": "Rectangle",
+   "x0": 2223,
+   "y0": 195.172611,
+   "pente": -0.04834418518518436,
+   "x_cassure": 2269,
+   "x_fin": 2309,
+   "contacts": [
+    2223,
+    2244,
+    2250
+   ],
+   "support": {
+    "x0": 2227,
+    "y0": 169.536451,
+    "x1": 2269,
+    "y1": 160.7174986,
+    "contacts": [
+     2227,
+     2230,
+     2233,
+     2237,
+     2256,
+     2262
+    ]
+   },
+   "pullbacks": [
+    2270,
+    2278
+   ],
+   "ratee": null,
+   "pente_pct": -0.02505545024210882,
+   "n_sommets": 3,
+   "n_creux": 6
+  }
+ ],
+ "lookback520": [
+  {
+   "nom": "Oblique descendante",
+   "x0": 2140,
+   "y0": 177.768533,
+   "pente": -0.6411401249999997,
+   "x_cassure": 2154,
+   "x_fin": 2194,
+   "contacts": [
+    2140,
+    2143,
+    2148
+   ],
+   "support": null,
+   "pullbacks": [],
+   "ratee": 2157,
+   "pente_pct": -0.37983906534038286,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Élargissement",
+   "x0": 2175,
+   "y0": 172.643212,
+   "pente": -1.8278728999999998,
+   "x_cassure": 2197,
+   "x_fin": 2237,
+   "contacts": [
+    2175,
+    2185,
+    2188
+   ],
+   "support": {
+    "x0": 2150,
+    "y0": 148.549101,
+    "x1": 2197,
+    "y1": 75.07485483333328,
+    "contacts": [
+     2150,
+     2153,
+     2162,
+     2166
+    ]
+   },
+   "pullbacks": [
+    2198
+   ],
+   "ratee": null,
+   "pente_pct": -1.380255823317241,
+   "n_sommets": 3,
+   "n_creux": 4
+  },
+  {
+   "nom": "Rectangle",
+   "x0": 2223,
+   "y0": 195.172611,
+   "pente": -0.04834418518518436,
+   "x_cassure": 2269,
+   "x_fin": 2309,
+   "contacts": [
+    2223,
+    2244,
+    2250
+   ],
+   "support": {
+    "x0": 2227,
+    "y0": 169.536451,
+    "x1": 2269,
+    "y1": 160.7174986,
+    "contacts": [
+     2227,
+     2230,
+     2233,
+     2237,
+     2256,
+     2262
+    ]
+   },
+   "pullbacks": [
+    2270,
+    2278
+   ],
+   "ratee": null,
+   "pente_pct": -0.02505545024210882,
+   "n_sommets": 3,
+   "n_creux": 6
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 2307,
+   "y0": 248.283077,
+   "pente": -4.842515599999996,
+   "x_cassure": 2318,
+   "x_fin": 2358,
+   "contacts": [
+    2307,
+    2312,
+    2314
+   ],
+   "support": null,
+   "pullbacks": [
+    2319
+   ],
+   "ratee": null,
+   "pente_pct": -2.483145159772078,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Triangle symétrique",
+   "x0": 2347,
+   "y0": 287.617965,
+   "pente": -0.8536915555555614,
+   "x_cassure": 2368,
+   "x_fin": 2397,
+   "contacts": [
+    2347,
+    2356,
+    2359
+   ],
+   "support": {
+    "x0": 2323,
+    "y0": 193.984341,
+    "x1": 2368,
+    "y1": 249.85264331707316,
+    "contacts": [
+     2323,
+     2329,
+     2364
+    ]
+   },
+   "pullbacks": [
+    2369,
+    2376
+   ],
+   "ratee": null,
+   "pente_pct": -0.3165449795586051,
+   "n_sommets": 3,
+   "n_creux": 3
+  }
+ ],
+ "zz10": [
+  {
+   "nom": "Oblique descendante",
+   "x0": 24,
+   "y0": 0.113395,
+   "pente": -0.0012053793103448277,
+   "x_cassure": 68,
+   "x_fin": 108,
+   "contacts": [
+    24,
+    53,
+    58,
+    67
+   ],
+   "support": null,
+   "pullbacks": [],
+   "ratee": 71,
+   "pente_pct": -1.9970395185989875,
+   "n_sommets": 4,
+   "n_creux": 0
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 130,
+   "y0": 0.215706,
+   "pente": -0.006353857142857144,
+   "x_cassure": 153,
+   "x_fin": 193,
+   "contacts": [
+    130,
+    143,
+    151
+   ],
+   "support": null,
+   "pullbacks": [],
+   "ratee": null,
+   "pente_pct": -9.133398087360442,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 160,
+   "y0": 0.0989,
+   "pente": -0.00042624999999999955,
+   "x_cassure": 175,
+   "x_fin": 215,
+   "contacts": [
+    160,
+    168,
+    170
+   ],
+   "support": null,
+   "pullbacks": [
+    176,
+    190,
+    199
+   ],
+   "ratee": 200,
+   "pente_pct": -0.4607796770488475,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Biseau descendant",
+   "x0": 178,
+   "y0": 0.117232,
+   "pente": -0.0009648421052631579,
+   "x_cassure": 208,
+   "x_fin": 248,
+   "contacts": [
+    178,
+    191,
+    197,
+    201
+   ],
+   "support": {
+    "x0": 185,
+    "y0": 0.082701,
+    "x1": 208,
+    "y1": 0.07355006666666666,
+    "contacts": [
+     185,
+     186,
+     190,
+     200
+    ]
+   },
+   "pullbacks": [
+    209
+   ],
+   "ratee": 221,
+   "pente_pct": -1.0928505682441423,
+   "n_sommets": 4,
+   "n_creux": 4
+  },
+  {
+   "nom": "Triangle descendant",
+   "x0": 222,
+   "y0": 0.079291,
+   "pente": -0.0003410999999999997,
+   "x_cassure": 256,
+   "x_fin": 296,
+   "contacts": [
+    222,
+    227,
+    232
+   ],
+   "support": {
+    "x0": 235,
+    "y0": 0.050303,
+    "x1": 256,
+    "y1": 0.050303,
+    "contacts": [
+     235,
+     244,
+     247,
+     251,
+     252
+    ]
+   },
+   "pullbacks": [],
+   "ratee": 258,
+   "pente_pct": -0.5038881075906728,
+   "n_sommets": 3,
+   "n_creux": 5
+  },
+  {
+   "nom": "Triangle symétrique",
+   "x0": 286,
+   "y0": 0.13343,
+   "pente": -0.0005861249999999998,
+   "x_cassure": 308,
+   "x_fin": 348,
+   "contacts": [
+    286,
+    290,
+    302
+   ],
+   "support": {
+    "x0": 278,
+    "y0": 0.089523,
+    "x1": 308,
+    "y1": 0.11350049999999999,
+    "contacts": [
+     278,
+     294,
+     300,
+     303
+    ]
+   },
+   "pullbacks": [
+    311
+   ],
+   "ratee": null,
+   "pente_pct": -0.4862685397010417,
+   "n_sommets": 3,
+   "n_creux": 4
+  },
+  {
+   "nom": "Triangle descendant",
+   "x0": 356,
+   "y0": 0.408687,
+   "pente": -0.003669181818181819,
+   "x_cassure": 390,
+   "x_fin": 430,
+   "contacts": [
+    356,
+    378,
+    386
+   ],
+   "support": {
+    "x0": 371,
+    "y0": 0.262199,
+    "x1": 390,
+    "y1": 0.2660577272727272,
+    "contacts": [
+     371,
+     374,
+     382,
+     383
+    ]
+   },
+   "pullbacks": [],
+   "ratee": null,
+   "pente_pct": -1.2922620204445132,
+   "n_sommets": 3,
+   "n_creux": 4
+  },
+  {
+   "nom": "Élargissement",
+   "x0": 461,
+   "y0": 0.350805,
+   "pente": -0.0015147777777777763,
+   "x_cassure": 498,
+   "x_fin": 538,
+   "contacts": [
+    461,
+    488,
+    491
+   ],
+   "support": {
+    "x0": 446,
+    "y0": 0.274422,
+    "x1": 498,
+    "y1": 0.19028767741935482,
+    "contacts": [
+     446,
+     450,
+     477
+    ]
+   },
+   "pullbacks": [
+    499,
+    503
+   ],
+   "ratee": 504,
+   "pente_pct": -0.5139051817987166,
+   "n_sommets": 3,
+   "n_creux": 3
+  },
+  {
+   "nom": "Triangle symétrique",
+   "x0": 539,
+   "y0": 0.518801,
+   "pente": -0.004231571428571427,
+   "x_cassure": 576,
+   "x_fin": 616,
+   "contacts": [
+    539,
+    567,
+    570
+   ],
+   "support": {
+    "x0": 514,
+    "y0": 0.170821,
+    "x1": 576,
+    "y1": 0.35932918181818185,
+    "contacts": [
+     514,
+     550,
+     565,
+     569,
+     573
+    ]
+   },
+   "pullbacks": [],
+   "ratee": null,
+   "pente_pct": -1.1681909426848551,
+   "n_sommets": 3,
+   "n_creux": 5
+  },
+  {
+   "nom": "Biseau descendant",
+   "x0": 585,
+   "y0": 0.500305,
+   "pente": -0.004871137931034484,
+   "x_cassure": 618,
+   "x_fin": 658,
+   "contacts": [
+    585,
+    596,
+    614
+   ],
+   "support": {
+    "x0": 562,
+    "y0": 0.330929,
+    "x1": 618,
+    "y1": 0.2962496,
+    "contacts": [
+     562,
+     565,
+     602,
+     608
+    ]
+   },
+   "pullbacks": [
+    619
+   ],
+   "ratee": null,
+   "pente_pct": -1.4345548759917328,
+   "n_sommets": 3,
+   "n_creux": 4
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 692,
+   "y0": 0.281472,
+   "pente": -0.004961142857142858,
+   "x_cassure": 709,
+   "x_fin": 749,
+   "contacts": [
+    692,
+    699,
+    702
+   ],
+   "support": null,
+   "pullbacks": [
+    710
+   ],
+   "ratee": null,
+   "pente_pct": -2.5166530427674494,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 735,
+   "y0": 0.355056,
+   "pente": -0.005082599999999993,
+   "x_cassure": 749,
+   "x_fin": 789,
+   "contacts": [
+    735,
+    740,
+    748
+   ],
+   "support": null,
+   "pullbacks": [
+    751
+   ],
+   "ratee": null,
+   "pente_pct": -1.7902807894058292,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Biseau descendant",
+   "x0": 779,
+   "y0": 0.316562,
+   "pente": -0.0064145000000000035,
+   "x_cassure": 800,
+   "x_fin": 840,
+   "contacts": [
+    779,
+    787,
+    793
+   ],
+   "support": {
+    "x0": 755,
+    "y0": 0.304558,
+    "x1": 800,
+    "y1": 0.17642405263157893,
+    "contacts": [
+     755,
+     774,
+     790
+    ]
+   },
+   "pullbacks": [
+    801
+   ],
+   "ratee": null,
+   "pente_pct": -3.527212240353027,
+   "n_sommets": 3,
+   "n_creux": 3
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 827,
+   "y0": 0.207341,
+   "pente": -0.00235364,
+   "x_cassure": 866,
+   "x_fin": 906,
+   "contacts": [
+    827,
+    831,
+    837,
+    852
+   ],
+   "support": null,
+   "pullbacks": [
+    867
+   ],
+   "ratee": null,
+   "pente_pct": -2.0369186970311484,
+   "n_sommets": 4,
+   "n_creux": 0
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 871,
+   "y0": 0.187727,
+   "pente": -0.0018255,
+   "x_cassure": 896,
+   "x_fin": 936,
+   "contacts": [
+    871,
+    891,
+    893
+   ],
+   "support": null,
+   "pullbacks": [
+    897
+   ],
+   "ratee": null,
+   "pente_pct": -1.2847536235963952,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Triangle symétrique",
+   "x0": 923,
+   "y0": 0.326888,
+   "pente": -0.0029716363636363634,
+   "x_cassure": 941,
+   "x_fin": 981,
+   "contacts": [
+    923,
+    931,
+    934
+   ],
+   "support": {
+    "x0": 911,
+    "y0": 0.191463,
+    "x1": 941,
+    "y1": 0.2412741111111111,
+    "contacts": [
+     911,
+     912,
+     915,
+     938
+    ]
+   },
+   "pullbacks": [
+    947,
+    952
+   ],
+   "ratee": null,
+   "pente_pct": -1.0869247159657696,
+   "n_sommets": 3,
+   "n_creux": 4
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 1006,
+   "y0": 1.123562,
+   "pente": -0.035236090909090904,
+   "x_cassure": 1019,
+   "x_fin": 1059,
+   "contacts": [
+    1006,
+    1010,
+    1017
+   ],
+   "support": null,
+   "pullbacks": [],
+   "ratee": null,
+   "pente_pct": -5.294736463927415,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 1038,
+   "y0": 0.343699,
+   "pente": -0.0005746923076923038,
+   "x_cassure": 1058,
+   "x_fin": 1098,
+   "contacts": [
+    1038,
+    1051,
+    1056
+   ],
+   "support": null,
+   "pullbacks": [
+    1059
+   ],
+   "ratee": 1060,
+   "pente_pct": -0.17299319442781647,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 1064,
+   "y0": 0.405267,
+   "pente": -0.001295111111111111,
+   "x_cassure": 1103,
+   "x_fin": 1143,
+   "contacts": [
+    1064,
+    1095,
+    1100
+   ],
+   "support": null,
+   "pullbacks": [
+    1104
+   ],
+   "ratee": 1106,
+   "pente_pct": -0.36506923818731973,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Élargissement",
+   "x0": 1315,
+   "y0": 2.181745,
+   "pente": -0.0038983043478260865,
+   "x_cassure": 1343,
+   "x_fin": 1383,
+   "contacts": [
+    1315,
+    1321,
+    1338
+   ],
+   "support": {
+    "x0": 1313,
+    "y0": 1.879888,
+    "x1": 1343,
+    "y1": 1.3606711818181818,
+    "contacts": [
+     1313,
+     1320,
+     1335
+    ]
+   },
+   "pullbacks": [
+    1344
+   ],
+   "ratee": null,
+   "pente_pct": -0.1880883187946908,
+   "n_sommets": 3,
+   "n_creux": 3
+  },
+  {
+   "nom": "Élargissement",
+   "x0": 1434,
+   "y0": 5.677022,
+   "pente": -0.0351483125,
+   "x_cassure": 1485,
+   "x_fin": 1525,
+   "contacts": [
+    1434,
+    1439,
+    1444,
+    1482
+   ],
+   "support": {
+    "x0": 1420,
+    "y0": 3.450147,
+    "x1": 1485,
+    "y1": 1.6021990312500003,
+    "contacts": [
+     1420,
+     1452,
+     1458
+    ]
+   },
+   "pullbacks": [],
+   "ratee": null,
+   "pente_pct": -0.9048446896445288,
+   "n_sommets": 4,
+   "n_creux": 3
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 1658,
+   "y0": 21.162848,
+   "pente": -0.294052181818182,
+   "x_cassure": 1684,
+   "x_fin": 1724,
+   "contacts": [
+    1658,
+    1669,
+    1673,
+    1679
+   ],
+   "support": null,
+   "pullbacks": [
+    1686
+   ],
+   "ratee": 1688,
+   "pente_pct": -2.175345823314554,
+   "n_sommets": 4,
+   "n_creux": 0
+  },
+  {
+   "nom": "Oblique descendante",
+   "x0": 2143,
+   "y0": 178.55913,
+   "pente": -1.6854947500000002,
+   "x_cassure": 2154,
+   "x_fin": 2194,
+   "contacts": [
+    2143,
+    2148,
+    2151
+   ],
+   "support": null,
+   "pullbacks": [
+    2161
+   ],
+   "ratee": 2162,
+   "pente_pct": -1.0533111936483808,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Élargissement",
+   "x0": 2175,
+   "y0": 172.643212,
+   "pente": -1.8278728999999998,
+   "x_cassure": 2197,
+   "x_fin": 2237,
+   "contacts": [
+    2175,
+    2185,
+    2188
+   ],
+   "support": {
+    "x0": 2150,
+    "y0": 148.549101,
+    "x1": 2197,
+    "y1": 75.07485483333328,
+    "contacts": [
+     2150,
+     2153,
+     2162,
+     2166
+    ]
+   },
+   "pullbacks": [
+    2198
+   ],
+   "ratee": null,
+   "pente_pct": -1.380255823317241,
+   "n_sommets": 3,
+   "n_creux": 4
+  }
+ ]
+}

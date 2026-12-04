@@ -1,0 +1,104 @@
+{
+ "all": [
+  {
+   "nom": "Triangle ascendant",
+   "x0": 6,
+   "y0": 100.2,
+   "pente": -0.00835000000000008,
+   "x_cassure": 41,
+   "x_fin": 59,
+   "contacts": [
+    6,
+    18,
+    30
+   ],
+   "support": {
+    "x0": 12,
+    "y0": 79.84,
+    "x1": 41,
+    "y1": 91.89916666666666,
+    "contacts": [
+     12,
+     13,
+     24,
+     25,
+     36,
+     37
+    ]
+   },
+   "pullbacks": [],
+   "ratee": null,
+   "pente_pct": -0.008357709987463515,
+   "n_sommets": 3,
+   "n_creux": 6
+  }
+ ],
+ "lookback520": [
+  {
+   "nom": "Triangle ascendant",
+   "x0": 6,
+   "y0": 100.2,
+   "pente": -0.00835000000000008,
+   "x_cassure": 41,
+   "x_fin": 59,
+   "contacts": [
+    6,
+    18,
+    30
+   ],
+   "support": {
+    "x0": 12,
+    "y0": 79.84,
+    "x1": 41,
+    "y1": 91.89916666666666,
+    "contacts": [
+     12,
+     13,
+     24,
+     25,
+     36,
+     37
+    ]
+   },
+   "pullbacks": [],
+   "ratee": null,
+   "pente_pct": -0.008357709987463515,
+   "n_sommets": 3,
+   "n_creux": 6
+  }
+ ],
+ "zz10": [
+  {
+   "nom": "Triangle ascendant",
+   "x0": 6,
+   "y0": 100.2,
+   "pente": -0.00835000000000008,
+   "x_cassure": 41,
+   "x_fin": 59,
+   "contacts": [
+    6,
+    18,
+    30
+   ],
+   "support": {
+    "x0": 12,
+    "y0": 79.84,
+    "x1": 41,
+    "y1": 91.89916666666666,
+    "contacts": [
+     12,
+     13,
+     24,
+     25,
+     36,
+     37
+    ]
+   },
+   "pullbacks": [],
+   "ratee": null,
+   "pente_pct": -0.008357709987463515,
+   "n_sommets": 3,
+   "n_creux": 6
+  }
+ ]
+}
