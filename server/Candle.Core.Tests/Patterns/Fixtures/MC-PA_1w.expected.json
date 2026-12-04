@@ -510,7 +510,7 @@
    "n_creux": 3
   }
  ],
- "lookback520": [
+ "lookback": [
   {
    "nom": "Canal descendant",
    "x0": 959,
@@ -676,7 +676,7 @@
    "n_creux": 3
   }
  ],
- "zz10": [
+ "zigzag": [
   {
    "nom": "Oblique descendante",
    "x0": 2,

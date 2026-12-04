@@ -227,7 +227,7 @@
    "n_creux": 0
   }
  ],
- "lookback520": [
+ "lookback": [
   {
    "nom": "Triangle symétrique",
    "x0": 23,
@@ -455,7 +455,7 @@
    "n_creux": 0
   }
  ],
- "zz10": [
+ "zigzag": [
   {
    "nom": "Triangle symétrique",
    "x0": 23,
