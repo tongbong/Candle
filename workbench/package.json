@@ -3,12 +3,14 @@
   "name": "candle",
   "workspaces": [
     "candle-workbench",
-    "electron-app"
+    "electron-app",
+    "browser-only-app"
   ],
   "scripts": {
     "build": "npm run build -w candle-workbench && npm run build -w electron-app",
     "watch": "npm run watch -w candle-workbench",
     "start": "npm start -w electron-app",
-    "postinstall": "npm run rebuild -w electron-app"
+    "postinstall": "npm run rebuild -w electron-app",
+    "build:browser": "npm run build -w candle-workbench && npm run build -w browser-only-app"
   }
 }

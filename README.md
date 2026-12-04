@@ -12,13 +12,15 @@ server/                  Service C# (.NET 10)
   Candle.Engine/         Données Binance / Yahoo, sessions de replay et contrat JSON, communs aux deux hôtes
   Candle.Api/            API HTTP sur http://localhost:5120, utilisée par l'application Electron
   Candle.Wasm/           Le même moteur compilé en WebAssembly, appelé depuis la page (version navigateur)
-workbench/               Application Theia (Electron)
+workbench/               Application Theia
   candle-workbench/      Extension Theia : widget « Replay » avec lightweight-charts
   electron-app/          Application Electron qui assemble Theia + l'extension
+  browser-only-app/      Version navigateur, sans serveur, publiée sur GitHub Pages
 ```
 
-Le serveur détient la série complète et n'expose que les bougies déjà révélées : le front ne peut pas
-« tricher » en regardant la suite.
+Dans l'application Electron, le serveur détient la série complète et n'expose que les bougies déjà
+révélées : le front ne peut pas « tricher » en regardant la suite. Dans la version navigateur, toute la
+série est en mémoire dans la page.
 
 ## Règles de simulation
 
@@ -49,6 +51,21 @@ Pendant le développement de l'extension : `npm run watch` dans `workbench/`, pu
 `electron-app` (`npm run build -w electron-app`) et l'application.
 
 Tests : `dotnet test`
+
+### Version navigateur
+
+https://tongbong.github.io/Candle/ : le moteur (`Candle.Wasm`) tourne en WebAssembly dans la page, sans
+serveur. Chaque push sur `master` la reconstruit et la publie (`.github/workflows/pages.yml`).
+
+```sh
+cd workbench
+npm run build:browser   # extension + application, puis le moteur copié dans lib/frontend/_framework
+```
+
+Servir ensuite `browser-only-app/lib/frontend` avec n'importe quel serveur statique. Binance répond
+directement à la page ; Yahoo n'envoie pas d'en-têtes CORS et passe par un relais, dont l'adresse est
+`MARKET_DATA_URLS.yahoo` dans `candle-workbench/src/browser-only/wasm-candle-api.ts`. Sans ce relais,
+seule la source Binance fonctionne.
 
 ## Utilisation
 

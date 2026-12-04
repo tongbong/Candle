@@ -26,6 +26,7 @@
   "theiaExtensions": [
     {
       "frontend": "lib/browser/candle-workbench-frontend-module",
+      "frontendOnly": "lib/browser-only/candle-workbench-frontend-only-module",
       "backend": "lib/node/candle-backend-module"
     }
   ]

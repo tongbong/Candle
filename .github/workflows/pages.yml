@@ -1,0 +1,67 @@
+# Builds the browser-only workbench, with the engine compiled to WebAssembly, and publishes it on GitHub Pages.
+name: Pages
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workbench/package-lock.json
+
+      - name: Test the engine
+        run: dotnet test
+
+      # Scripts are skipped: they only download and rebuild Electron, which the browser build does not use.
+      - name: Install
+        working-directory: workbench
+        run: npm ci --ignore-scripts
+
+      - name: Build
+        working-directory: workbench
+        run: |
+          npm run build -w candle-workbench
+          npm run build:prod -w browser-only-app
+
+      # Source maps and precompressed copies are not served: Pages compresses on its own.
+      - name: Trim
+        working-directory: workbench/browser-only-app/lib/frontend
+        run: |
+          find . \( -name '*.map' -o -name '*.map.gz' -o -name '*.br' -o -name '*.gz' \) -type f -delete
+          du -sh .
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: workbench/browser-only-app/lib/frontend
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

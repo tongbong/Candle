@@ -1,0 +1,28 @@
+{
+  "private": true,
+  "name": "browser-only-app",
+  "version": "0.1.0",
+  "theia": {
+    "target": "browser-only",
+    "frontend": {
+      "config": {
+        "applicationName": "Candle Workbench",
+        "defaultTheme": "dark"
+      }
+    }
+  },
+  "dependencies": {
+    "@theia/core": "1.77.0",
+    "@theia/messages": "1.77.0",
+    "@theia/monaco": "^1.77.0",
+    "@theia/preferences": "^1.77.0",
+    "candle-workbench": "0.1.0"
+  },
+  "devDependencies": {
+    "@theia/cli": "1.77.0"
+  },
+  "scripts": {
+    "build": "theia build --mode development && node copy-engine.mjs",
+    "build:prod": "theia build && node copy-engine.mjs"
+  }
+}
