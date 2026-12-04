@@ -1,0 +1,139 @@
+{
+ "all": [
+  {
+   "nom": "Oblique descendante",
+   "x0": 3,
+   "y0": 58.171036,
+   "pente": -0.8881333043478262,
+   "x_cassure": 40,
+   "x_fin": 58,
+   "contacts": [
+    3,
+    26,
+    38
+   ],
+   "support": null,
+   "pullbacks": [],
+   "ratee": null,
+   "pente_pct": -3.5090069701086866,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Triangle descendant",
+   "x0": 187,
+   "y0": 142.396099,
+   "pente": -1.3532468571428555,
+   "x_cassure": 199,
+   "x_fin": 217,
+   "contacts": [
+    187,
+    190,
+    194
+   ],
+   "support": {
+    "x0": 161,
+    "y0": 91.016084,
+    "x1": 199,
+    "y1": 111.31822728571429,
+    "contacts": [
+     161,
+     168,
+     170,
+     175,
+     177,
+     179,
+     187,
+     192
+    ]
+   },
+   "pullbacks": [
+    202
+   ],
+   "ratee": null,
+   "pente_pct": -1.072667700288427,
+   "n_sommets": 3,
+   "n_creux": 8
+  }
+ ],
+ "lookback": [
+  {
+   "nom": "Oblique descendante",
+   "x0": 3,
+   "y0": 58.171036,
+   "pente": -0.8881333043478262,
+   "x_cassure": 40,
+   "x_fin": 58,
+   "contacts": [
+    3,
+    26,
+    38
+   ],
+   "support": null,
+   "pullbacks": [],
+   "ratee": null,
+   "pente_pct": -3.5090069701086866,
+   "n_sommets": 3,
+   "n_creux": 0
+  },
+  {
+   "nom": "Triangle descendant",
+   "x0": 187,
+   "y0": 142.396099,
+   "pente": -1.3532468571428555,
+   "x_cassure": 199,
+   "x_fin": 217,
+   "contacts": [
+    187,
+    190,
+    194
+   ],
+   "support": {
+    "x0": 161,
+    "y0": 91.016084,
+    "x1": 199,
+    "y1": 111.31822728571429,
+    "contacts": [
+     161,
+     168,
+     170,
+     175,
+     177,
+     179,
+     187,
+     192
+    ]
+   },
+   "pullbacks": [
+    202
+   ],
+   "ratee": null,
+   "pente_pct": -1.072667700288427,
+   "n_sommets": 3,
+   "n_creux": 8
+  }
+ ],
+ "zigzag": [
+  {
+   "nom": "Oblique descendante",
+   "x0": 3,
+   "y0": 58.171036,
+   "pente": -0.86191871875,
+   "x_cassure": 40,
+   "x_fin": 58,
+   "contacts": [
+    3,
+    26,
+    35
+   ],
+   "support": null,
+   "pullbacks": [
+    41
+   ],
+   "ratee": null,
+   "pente_pct": -3.279746176313453,
+   "n_sommets": 3,
+   "n_creux": 0
+  }
+ ]
+}

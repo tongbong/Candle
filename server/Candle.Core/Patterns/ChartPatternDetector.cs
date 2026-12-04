@@ -8,31 +8,22 @@ namespace Candle.Core.Patterns;
 /// (detecter_toutes), which the tests compare it with:
 /// <list type="number">
 /// <item>highs from a zigzag on the highs and lows;</item>
-/// <item>a line through 2 falling highs at most <c>MaxAge</c> bars apart, with no close above it (+1 %) in
-/// between; its breakout is the first close above it within <c>MaxAge</c> bars of the first high, and without
-/// one the figure is forming if that high is recent enough; at least <c>MinContacts</c> highs within 2 %;</item>
+/// <item>a line through 2 falling highs at most <c>MaxAge</c> bars apart, with no close above it in between;
+/// its breakout is the first close above it within <c>MaxAge</c> bars of the first high, and without one the
+/// figure is forming if that high is recent enough; at least <c>MinContacts</c> highs near the line;</item>
 /// <item>the lines with the most contacts, then the longest, without overlapping in time;</item>
-/// <item>a support through 2 local lows (the lowest of the 2 bars on each side) with no close under it (-1 %),
-/// contacts within 2.5 %, starting up to 26 bars before the first high; kept with 3 lows or more;</item>
-/// <item>the kind of figure from the slopes, in % per bar, "flat" within ±0.15;</item>
-/// <item>after the breakout, pullbacks (a low within 4 % of the line after moving 6 % above it) and failure
-/// (a close 3 % under the line).</item>
+/// <item>a support through 2 local lows with no close under it, starting up to <c>SupportLead</c> bars before
+/// the first high; kept with 3 lows or more;</item>
+/// <item>the kind of figure from the slopes, in % per bar;</item>
+/// <item>after the breakout, pullbacks (a low back near the line after moving away from it) and failure
+/// (a close under the line).</item>
 /// </list>
-/// Only the bars given are read: in a replay, the figures are those visible at the current bar.
+/// The figures given in each comment are the weekly settings (<see cref="ChartPatternSettings"/>). Only the bars
+/// given are read: in a replay, the figures are those visible at the current bar.
 /// </summary>
 public static class ChartPatternDetector
 {
-    private const double CloseTolerance = 0.01;
-    private const double HighTolerance = 0.02;
-    private const double LowTolerance = 0.025;
-    private const double FlatSlope = 0.15;
-    private const double ParallelSlopes = 0.2;
-    private const int SupportLead = 26;
     private const int MinBars = 25;
-
-    private const double FailureMargin = 0.97;
-    private const double PullbackArming = 1.06;
-    private const double PullbackZone = 1.04;
 
     private readonly record struct High(int Index, double Price, int ConfirmedAt);
 
@@ -58,7 +49,7 @@ public static class ChartPatternDetector
         var first = settings.Lookback is { } lookback ? Math.Max(2, last - lookback) : 2;
 
         var highs = ZigzagHighs(high, low, first, settings.ZigzagThreshold);
-        var lows = LocalLows(low, first, last);
+        var lows = LocalLows(low, first, last, settings.LowWindow);
         var candidates = Candidates(highs, close, last, settings);
 
         // Most contacts first, then the longest; the order is stable, so earlier lines win ties.
@@ -74,7 +65,7 @@ public static class ChartPatternDetector
 
         return selected
             .OrderBy(c => c.Start)
-            .Select(c => Describe(c, bars, high, low, close, highs, lows, last, settings.Recent))
+            .Select(c => Describe(c, bars, high, low, close, highs, lows, last, settings))
             .ToList();
     }
 
@@ -125,14 +116,14 @@ public static class ChartPatternDetector
         return highs;
     }
 
-    /// <summary>Bars whose low is the lowest of the 2 bars on each side.</summary>
-    private static List<Low> LocalLows(double[] low, int first, int last)
+    /// <summary>Bars whose low is the lowest of the <paramref name="window"/> bars on each side.</summary>
+    private static List<Low> LocalLows(double[] low, int first, int last, int window)
     {
         var lows = new List<Low>();
-        for (var b = first + 2; b <= last - 2; b++)
+        for (var b = first + window; b <= last - window; b++)
         {
             var lowest = true;
-            for (var k = b - 2; k <= b + 2 && lowest; k++)
+            for (var k = b - window; k <= b + window && lowest; k++)
                 lowest = low[b] <= low[k];
             if (lowest)
                 lows.Add(new Low(b, low[b]));
@@ -160,7 +151,7 @@ public static class ChartPatternDetector
 
                 var crossed = false;
                 for (var x = start; x <= next && !crossed; x++)
-                    crossed = close[x] > Line(x) * (1 + CloseTolerance);
+                    crossed = close[x] > Line(x) * (1 + settings.CloseTolerance);
                 if (crossed)
                     continue;
 
@@ -190,7 +181,7 @@ public static class ChartPatternDetector
                 }
 
                 var contacts = highs
-                    .Where(h => h.Index >= start && h.Index < end && Math.Abs(h.Price / Line(h.Index) - 1) <= HighTolerance)
+                    .Where(h => h.Index >= start && h.Index < end && Math.Abs(h.Price / Line(h.Index) - 1) <= settings.HighTolerance)
                     .Select(h => h.Index)
                     .ToList();
                 if (contacts.Count >= settings.MinContacts)
@@ -202,7 +193,7 @@ public static class ChartPatternDetector
 
     /// <summary>Support, kind, pullbacks and failure of a line of highs.</summary>
     private static ChartPattern Describe(Candidate line, IReadOnlyList<Bar> bars, double[] high, double[] low, double[] close,
-        List<High> highs, List<Low> lows, int last, int recent)
+        List<High> highs, List<Low> lows, int last, ChartPatternSettings settings)
     {
         PatternPoint Point(int index, double price) => new(index, bars[index].Time, price);
 
@@ -217,7 +208,7 @@ public static class ChartPatternDetector
         for (var a = 0; a < lows.Count - 1; a++)
         {
             var (start, price) = lows[a];
-            if (start < line.Start - SupportLead || start >= end - 2)
+            if (start < line.Start - settings.SupportLead || start >= end - 2)
                 continue;
             for (var q = a + 1; q < lows.Count; q++)
             {
@@ -229,12 +220,12 @@ public static class ChartPatternDetector
 
                 var crossed = false;
                 for (var x = start; x < end && !crossed; x++)
-                    crossed = close[x] < Support(x) * (1 - CloseTolerance);
+                    crossed = close[x] < Support(x) * (1 - settings.CloseTolerance);
                 if (crossed)
                     continue;
 
                 var contacts = lows
-                    .Where(l => l.Index >= start && l.Index < end - 2 && Math.Abs(l.Price / Support(l.Index) - 1) <= LowTolerance)
+                    .Where(l => l.Index >= start && l.Index < end - 2 && Math.Abs(l.Price / Support(l.Index) - 1) <= settings.LowTolerance)
                     .Select(l => l.Index)
                     .ToList();
                 var span = contacts.Max() - start;
@@ -250,7 +241,7 @@ public static class ChartPatternDetector
         {
             support = new PatternSegment(Point(s.Start, s.Price), Point(end, supportEnd));
             supportContacts = s.Indexes.Select(i => Point(i, low[i])).ToList();
-            kind = Classify(line.Slope / line.At(end) * 100, s.Slope / supportEnd * 100);
+            kind = Classify(line.Slope / line.At(end) * 100, s.Slope / supportEnd * 100, settings);
         }
 
         // After the breakout: pullbacks to the line carried on, until a close falls back under it.
@@ -261,7 +252,7 @@ public static class ChartPatternDetector
         {
             var at = line.BreakoutAt;
             breakout = Point(at, close[at]);
-            var stop = Math.Min(last, at + recent);
+            var stop = Math.Min(last, at + settings.Recent);
             if (stop > at)
                 extension = new PatternSegment(Point(at, line.At(at)), Point(stop, line.At(stop)));
 
@@ -270,14 +261,14 @@ public static class ChartPatternDetector
             for (var x = at + 1; x <= stop; x++)
             {
                 var level = line.At(x);
-                if (close[x] < level * FailureMargin)
+                if (close[x] < level * (1 - settings.FailureMargin))
                 {
                     failure = Point(x, close[x]);
                     break;
                 }
-                if (high[x] > level * PullbackArming)
+                if (high[x] > level * (1 + settings.PullbackDistance))
                     armed = true;
-                if (low[x] <= level * PullbackZone && (armed || inPullback))
+                if (low[x] <= level * (1 + settings.PullbackZone) && (armed || inPullback))
                 {
                     if (!inPullback)
                         (inPullback, pullbackAt, armed) = (true, x, false);
@@ -298,14 +289,14 @@ public static class ChartPatternDetector
     }
 
     /// <summary>Kind of figure from the slopes of the highs and of the lows, in % per bar.</summary>
-    private static ChartPatternKind Classify(double highs, double lows) =>
-        (Math.Abs(highs) <= FlatSlope, Math.Abs(lows) <= FlatSlope) switch
+    private static ChartPatternKind Classify(double highs, double lows, ChartPatternSettings settings) =>
+        (Math.Abs(highs) <= settings.FlatSlope, Math.Abs(lows) <= settings.FlatSlope) switch
         {
             (true, true) => ChartPatternKind.Rectangle,
-            (true, false) when lows > FlatSlope => ChartPatternKind.AscendingTriangle,
+            (true, false) when lows > settings.FlatSlope => ChartPatternKind.AscendingTriangle,
             (_, true) => ChartPatternKind.DescendingTriangle,
-            _ when lows > FlatSlope => ChartPatternKind.SymmetricalTriangle,
-            _ when Math.Abs(lows - highs) <= ParallelSlopes => ChartPatternKind.DescendingChannel,
+            _ when lows > settings.FlatSlope => ChartPatternKind.SymmetricalTriangle,
+            _ when Math.Abs(lows - highs) <= settings.ParallelSlopes => ChartPatternKind.DescendingChannel,
             _ when lows > highs => ChartPatternKind.FallingWedge,
             _ => ChartPatternKind.Broadening,
         };

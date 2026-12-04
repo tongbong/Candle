@@ -12,12 +12,23 @@ public class ChartPatternDetectorTests
 {
     private static readonly string Fixtures = Path.Combine(AppContext.BaseDirectory, "Patterns", "Fixtures");
 
-    private static readonly Dictionary<string, ChartPatternSettings> Cases = new()
+    /// <summary>
+    /// The calibrated settings of the series' unit, as generate_expected.py reads it: over the whole series, over
+    /// the bars the ProRealTime indicator analyses (the profile's own lookback), and with a wider zigzag.
+    /// </summary>
+    private static ChartPatternSettings Settings(string interval, string caseName)
     {
-        ["all"] = new(Lookback: null),
-        ["lookback520"] = new(Lookback: 520),
-        ["zz10"] = new(ZigzagThreshold: 0.10, Lookback: null),
-    };
+        var profile = ChartPatternSettings.For(interval);
+        return caseName switch
+        {
+            "all" => profile with { Lookback = null },
+            "lookback" => profile,
+            "zigzag" => profile with { Lookback = null, ZigzagThreshold = WiderZigzag[interval] },
+            _ => throw new ArgumentException(caseName),
+        };
+    }
+
+    private static readonly Dictionary<string, double> WiderZigzag = new() { ["1d"] = 0.07, ["1w"] = 0.10, ["1mo"] = 0.20 };
 
     private static readonly Dictionary<string, ChartPatternKind> Kinds = new()
     {
@@ -34,9 +45,15 @@ public class ChartPatternDetectorTests
     public static TheoryData<string, string> Series()
     {
         var data = new TheoryData<string, string>();
-        // The synthetic series holds the only ascending triangle.
-        foreach (var fixture in new[] { "MC-PA_1w", "FCHI_1w", "AAPL_1w", "BTCUSDT_1w", "MC-PA_1d", "synthetic_ascending_triangle" })
-            foreach (var name in Cases.Keys)
+        // Monthly series are built from the weekly ones (make_monthly.py); the synthetic one is an ascending triangle.
+        string[] fixtures =
+        [
+            "MC-PA_1d", "FCHI_1d",
+            "MC-PA_1w", "FCHI_1w", "AAPL_1w", "BTCUSDT_1w", "synthetic_ascending_triangle",
+            "MC-PA_1mo", "FCHI_1mo", "AAPL_1mo",
+        ];
+        foreach (var fixture in fixtures)
+            foreach (var name in new[] { "all", "lookback", "zigzag" })
                 data.Add(fixture, name);
         return data;
     }
@@ -45,11 +62,11 @@ public class ChartPatternDetectorTests
     [MemberData(nameof(Series))]
     public void Finds_the_same_figures_as_the_reference(string fixture, string caseName)
     {
-        var bars = LoadBars(fixture);
+        var bars = LoadBars(fixture, out var interval);
         using var expectedJson = JsonDocument.Parse(File.ReadAllText(Path.Combine(Fixtures, $"{fixture}.expected.json")));
         var expected = expectedJson.RootElement.GetProperty(caseName).EnumerateArray().ToList();
 
-        var found = ChartPatternDetector.Detect(bars, Cases[caseName]);
+        var found = ChartPatternDetector.Detect(bars, Settings(interval, caseName));
 
         Assert.Equal(expected.Count, found.Count);
         for (var i = 0; i < found.Count; i++)
@@ -97,6 +114,21 @@ public class ChartPatternDetectorTests
                          .Append(figure.Resistance.Start).Append(figure.Resistance.End))
                 Assert.Equal(bars[point.Index].Time, point.Time);
     }
+
+    [Theory]
+    [InlineData("1d", 0.05, 260, 5)]
+    [InlineData("1w", 0.07, 52, 2)]
+    [InlineData("1mo", 0.15, 60, 1)]
+    public void Each_unit_has_its_calibrated_settings(string interval, double zigzag, int maxAge, int lowWindow)
+    {
+        var settings = ChartPatternSettings.For(interval);
+
+        Assert.Equal((zigzag, maxAge, lowWindow), (settings.ZigzagThreshold, settings.MaxAge, settings.LowWindow));
+    }
+
+    [Fact]
+    public void Units_without_settings_are_refused() =>
+        Assert.Throws<ArgumentException>(() => ChartPatternSettings.For("1h"));
 
     [Fact]
     public void Short_series_have_no_figure() =>
@@ -152,9 +184,12 @@ public class ChartPatternDetectorTests
 
     private static IEnumerable<int> Indexes(JsonElement values) => values.EnumerateArray().Select(v => v.GetInt32());
 
-    private static List<Bar> LoadBars(string fixture)
+    private static List<Bar> LoadBars(string fixture) => LoadBars(fixture, out _);
+
+    private static List<Bar> LoadBars(string fixture, out string interval)
     {
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(Fixtures, $"{fixture}.json")));
+        interval = json.RootElement.GetProperty("interval").GetString()!;
         return json.RootElement.GetProperty("bars").EnumerateArray()
             .Select(b => new Bar(DateTimeOffset.FromUnixTimeSeconds(b[0].GetInt64()),
                 b[1].GetDecimal(), b[2].GetDecimal(), b[3].GetDecimal(), b[4].GetDecimal(), 0m))

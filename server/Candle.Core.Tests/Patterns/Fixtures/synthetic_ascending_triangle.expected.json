@@ -33,7 +33,7 @@
    "n_creux": 6
   }
  ],
- "lookback520": [
+ "lookback": [
   {
    "nom": "Triangle ascendant",
    "x0": 6,
@@ -67,7 +67,7 @@
    "n_creux": 6
   }
  ],
- "zz10": [
+ "zigzag": [
   {
    "nom": "Triangle ascendant",
    "x0": 6,

@@ -477,7 +477,7 @@
    "n_creux": 3
   }
  ],
- "lookback520": [
+ "lookback": [
   {
    "nom": "Oblique descendante",
    "x0": 1580,
@@ -530,7 +530,7 @@
    "n_creux": 3
   }
  ],
- "zz10": [
+ "zigzag": [
   {
    "nom": "Oblique descendante",
    "x0": 644,
