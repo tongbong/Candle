@@ -1,7 +1,7 @@
 import { injectable } from '@theia/core/shared/inversify';
 import { CANDLE_SERVER_URL } from '../common/candle-server';
 import {
-    Account, CandleApi, CandleApiError, CreateSessionRequest, IndicatorDefinition, IndicatorValues, OrderRequest,
+    Account, CandleApi, CandleApiError, ChartPattern, ChartPatternOptions, CreateSessionRequest, IndicatorDefinition, IndicatorValues, OrderRequest,
     ProviderInfo, Session, StepResult, SymbolInfo
 } from './candle-api';
 
@@ -28,6 +28,10 @@ export class HttpCandleApi implements CandleApi {
     /** Replaces the session's indicators and returns their values for all visible bars. */
     setIndicators(id: string, indicators: IndicatorDefinition[]): Promise<IndicatorValues[]> {
         return this.request('PUT', `/api/sessions/${id}/indicators`, indicators);
+    }
+
+    setPatterns(id: string, options: ChartPatternOptions): Promise<ChartPattern[]> {
+        return this.request('PUT', `/api/sessions/${id}/patterns`, options);
     }
 
     step(id: string, count = 1): Promise<StepResult> {

@@ -429,6 +429,14 @@
     color: var(--theia-descriptionForeground);
 }
 
+.candle-indicator-param.candle-indicator-check {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    align-self: flex-end;
+    padding-bottom: 4px;
+}
+
 .candle-indicator-param .candle-symbol-search .theia-input {
     width: 160px;
 }

@@ -1,4 +1,4 @@
-import { IndicatorDefinition, IndicatorType } from './candle-api';
+import { ChartPatternOptions, IndicatorDefinition, IndicatorType } from './candle-api';
 
 export type LineDash = 'solid' | 'dotted' | 'dashed' | 'largeDashed' | 'sparseDotted';
 
@@ -19,8 +19,14 @@ export interface LineStyle {
     negativeColor?: string;
 }
 
-/** Horizontal lines are drawn by the chart only; everything else is computed by the server. */
-export type ItemType = IndicatorType | 'hline';
+/**
+ * Horizontal lines are drawn by the chart only; chart patterns are found by the server but are not
+ * indicator lines; everything else is an indicator computed by the server.
+ */
+export type ItemType = IndicatorType | 'hline' | 'patterns';
+
+/** Items that are not indicators computed by the server, and have no series of their own. */
+export const NON_INDICATOR_TYPES: ItemType[] = ['hline', 'patterns'];
 
 export type LineKind = 'line' | 'histogram' | 'points';
 
@@ -38,6 +44,8 @@ export interface IndicatorParam {
     step?: number;
     /** Whether this parameter is a number of bars, which the history must cover. */
     period?: boolean;
+    /** A yes / no choice, 1 or 0, edited with a checkbox. */
+    checkbox?: boolean;
 }
 
 export interface ItemKind {
@@ -90,6 +98,11 @@ export const ITEM_KINDS: ItemKind[] = [
         lines: [line('value', 'Force relative', '#ffca28')]
     },
     {
+        type: 'patterns', label: 'Figures chartistes', pane: false,
+        params: [{ name: 'all', label: 'Tout l\'historique', default: 1, checkbox: true }],
+        lines: [line('resistance', 'Résistance', '#ff9800', 2), line('support', 'Support', '#4fc3f7', 2)]
+    },
+    {
         type: 'hline', label: 'Ligne horizontale', pane: false,
         params: [{ name: 'value', label: 'Niveau', default: 0, step: 0.01 }],
         lines: [line('value', 'Ligne', '#9e9e9e', 1, 'dashed')]
@@ -99,7 +112,7 @@ export const ITEM_KINDS: ItemKind[] = [
 /** Indicators that open a pane, offered by « Ajouter un panneau ». */
 export const PANE_TYPES: ItemType[] = ['rsi', 'macd', 'relativeStrength'];
 /** What the price pane's settings can add. */
-export const PRICE_ITEM_TYPES: ItemType[] = ['sma', 'ema', 'bollinger', 'sar', 'supertrend', 'hline'];
+export const PRICE_ITEM_TYPES: ItemType[] = ['sma', 'ema', 'bollinger', 'sar', 'supertrend', 'patterns', 'hline'];
 
 /** An item of a pane as configured by the trader. */
 export interface LayoutItem {
@@ -182,6 +195,8 @@ export function layoutLabels(layout: ChartLayout, provider: string, symbol: stri
             labels[item.id] = `${kind.label} / ${resolveBenchmark(item, provider, symbol)}`;
         } else if (item.type === 'hline') {
             labels[item.id] = `Niveau ${values}`;
+        } else if (item.type === 'patterns') {
+            labels[item.id] = kind.label;
         } else if (item.onVolume) {
             labels[item.id] = `${kind.label} ${values} du volume`;
         } else if (item.source) {
@@ -223,9 +238,20 @@ export function resolveBenchmark(item: LayoutItem, provider: string, symbol: str
     return item.benchmark?.trim() || defaultBenchmark(item.benchmarkProvider || provider, symbol);
 }
 
-/** What the server computes: every item but the horizontal lines, in pane order. */
+/** The chart patterns item of the price pane, if the trader added one. */
+export function patternsItem(layout: ChartLayout): LayoutItem | undefined {
+    return layout[0]?.items.find(i => i.type === 'patterns');
+}
+
+/** Whether the server should look for chart patterns, and which. */
+export function toPatternOptions(layout: ChartLayout): ChartPatternOptions {
+    const item = patternsItem(layout);
+    return { enabled: !!item, allPatterns: (item?.params.all ?? 1) !== 0 };
+}
+
+/** What the server computes: every indicator, in pane order. */
 export function toDefinitions(layout: ChartLayout, provider: string, symbol: string): IndicatorDefinition[] {
-    return layout.flatMap(p => p.items).filter(i => i.type !== 'hline').map(i => ({
+    return layout.flatMap(p => p.items).filter(i => !NON_INDICATOR_TYPES.includes(i.type)).map(i => ({
         id: i.id,
         type: i.type as IndicatorType,
         parameters: i.params,

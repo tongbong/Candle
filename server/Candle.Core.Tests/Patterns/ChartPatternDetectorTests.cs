@@ -184,7 +184,7 @@ public class ChartPatternDetectorTests
 
     private static IEnumerable<int> Indexes(JsonElement values) => values.EnumerateArray().Select(v => v.GetInt32());
 
-    private static List<Bar> LoadBars(string fixture) => LoadBars(fixture, out _);
+    internal static List<Bar> LoadBars(string fixture) => LoadBars(fixture, out _);
 
     private static List<Bar> LoadBars(string fixture, out string interval)
     {

@@ -1,5 +1,6 @@
 using Candle.Core.Indicators;
 using Candle.Core.Market;
+using Candle.Core.Patterns;
 using Candle.Core.Trading;
 
 namespace Candle.Core.Replay;
@@ -50,6 +51,23 @@ public sealed class ReplaySession
     public (DateTimeOffset From, DateTimeOffset To) DataRange => (_bars[0].Time, _bars[^1].Time + _duration);
 
     public IReadOnlyList<IndicatorDefinition> Indicators => _indicators;
+
+    /// <summary>Settings of the chart pattern detection; null when the figures are not shown.</summary>
+    public ChartPatternSettings? PatternSettings { get; private set; }
+
+    /// <summary>Shows the figures with these settings, or stops when null. Invalid settings change nothing.</summary>
+    public void SetPatterns(ChartPatternSettings? settings)
+    {
+        settings?.Validate();
+        PatternSettings = settings;
+    }
+
+    /// <summary>
+    /// Figures found in the visible bars only, as a trader would have seen them at the current bar; null when the
+    /// figures are not shown. They are found again at each bar: a line may only appear once a later high confirms it.
+    /// </summary>
+    public IReadOnlyList<ChartPattern>? DetectPatterns() =>
+        PatternSettings is { } settings ? ChartPatternDetector.Detect(VisibleBars.ToList(), settings) : null;
 
     public StepResult Step(int count = 1)
     {

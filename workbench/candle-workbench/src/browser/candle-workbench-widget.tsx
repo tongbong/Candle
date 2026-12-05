@@ -10,7 +10,8 @@ import { CandleChart, DOWN_COLOR, formatBarTime, PriceLevel, pricePrecision, UP_
 import { ChartTool, Drawing, DRAWING_COLORS } from './drawings.mjs';
 import { drawingsKey, DrawingStore } from './drawing-store';
 import {
-    ChartLayout, DEFAULT_LAYOUT, isChartLayout, ItemType, kindOf, layoutLabels, newPane, PANE_TYPES, PaneLayout, toDefinitions
+    ChartLayout, DEFAULT_LAYOUT, isChartLayout, ItemType, kindOf, layoutLabels, newPane, PANE_TYPES, PaneLayout, toDefinitions,
+    toPatternOptions
 } from './indicators';
 import { PaneSettings } from './pane-settings';
 import { SymbolSearch } from './symbol-search';
@@ -273,7 +274,8 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
                 count: requireNumber(this.setup.count, 'Bougies'),
                 initialBalance: requireNumber(this.setup.initialBalance, 'Capital'),
                 feeRate: requireNumber(this.setup.feePercent, 'Frais') / 100,
-                indicators: toDefinitions(this.chartLayout, this.setup.provider, this.setup.symbol.trim())
+                indicators: toDefinitions(this.chartLayout, this.setup.provider, this.setup.symbol.trim()),
+                patterns: toPatternOptions(this.chartLayout)
             });
             if (previous) {
                 this.api.deleteSession(previous.id).catch(() => { /* already gone */ });
@@ -293,6 +295,7 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
             this.title.label = `${session.symbol} · ${INTERVAL_LABELS[session.interval] ?? session.interval}`;
             this.title.caption = name ? `${name} (${session.symbol})` : session.symbol;
             this.chart?.setLayout(this.chartLayout, session.indicators, this.barTimes, layoutLabels(this.chartLayout, session.provider, session.symbol));
+            this.chart?.setPatterns(session.patterns);
             this.applyAccount(session.account);
             this.node.focus();
         });
@@ -309,6 +312,7 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
             this.barTimes.push(...times);
             this.chart?.appendBars(result.bars);
             this.chart?.appendValues(result.indicators, times);
+            this.chart?.setPatterns(result.patterns);
             this.lastBar = result.bars.at(-1) ?? this.lastBar;
             if (result.events.length) {
                 this.events.push(...result.events);
@@ -344,7 +348,9 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
             const session = this.session;
             if (session) {
                 const values = await this.api.setIndicators(session.id, toDefinitions(layout, session.provider, session.symbol));
+                const patterns = await this.api.setPatterns(session.id, toPatternOptions(layout));
                 this.chart?.setLayout(layout, values, this.barTimes, layoutLabels(layout, session.provider, session.symbol));
+                this.chart?.setPatterns(patterns);
             }
             this.chartLayout = layout;
             this.paneDraft = undefined;

@@ -82,6 +82,46 @@ export interface IndicatorValues {
     lines: Record<string, (number | null)[]>;
 }
 
+export type ChartPatternKind = 'descendingLine' | 'rectangle' | 'ascendingTriangle' | 'descendingTriangle'
+    | 'symmetricalTriangle' | 'descendingChannel' | 'fallingWedge' | 'broadening';
+
+/** A point of a figure: the bar it falls on (index among the visible bars) and a price. */
+export interface PatternPoint {
+    index: number;
+    time: number;
+    price: number;
+}
+
+export interface PatternSegment {
+    start: PatternPoint;
+    end: PatternPoint;
+}
+
+/** A falling line of highs, its support if it has one, and what followed its breakout. */
+export interface ChartPattern {
+    kind: ChartPatternKind;
+    /** From the first high to the breakout, or to the last bar while the figure is forming. */
+    resistance: PatternSegment;
+    resistanceContacts: PatternPoint[];
+    support: PatternSegment | null;
+    supportContacts: PatternPoint[];
+    /** First close above the line; null while the figure is forming. */
+    breakout: PatternPoint | null;
+    /** The line carried on after the breakout, where pullbacks are watched for. */
+    extension: PatternSegment | null;
+    pullbacks: PatternPoint[];
+    /** Close back under the line, which ends the figure. */
+    failure: PatternPoint | null;
+    isForming: boolean;
+}
+
+/** Whether the chart patterns are shown; their settings are those calibrated for the session's unit. */
+export interface ChartPatternOptions {
+    enabled: boolean;
+    /** Every figure of the history, or only the best one forming or broken recently. */
+    allPatterns: boolean;
+}
+
 export interface Session {
     id: string;
     provider: string;
@@ -92,6 +132,8 @@ export interface Session {
     account: Account;
     finished: boolean;
     remainingBars: number;
+    /** Null when the figures are not shown. */
+    patterns: ChartPattern[] | null;
 }
 
 export interface StepResult {
@@ -102,6 +144,8 @@ export interface StepResult {
     account: Account;
     finished: boolean;
     remainingBars: number;
+    /** All the figures at the new current bar, which may differ from the previous ones; null when not shown. */
+    patterns: ChartPattern[] | null;
 }
 
 export interface ProviderInfo {
@@ -128,6 +172,7 @@ export interface CreateSessionRequest {
     initialBalance: number;
     feeRate: number;
     indicators?: IndicatorDefinition[];
+    patterns?: ChartPatternOptions;
 }
 
 export interface OrderRequest {
@@ -151,6 +196,8 @@ export interface CandleApi {
     deleteSession(id: string): Promise<void>;
     /** Replaces the session's indicators and returns their values for all visible bars. */
     setIndicators(id: string, indicators: IndicatorDefinition[]): Promise<IndicatorValues[]>;
+    /** Shows or hides the chart patterns and returns those of the visible bars (none when hidden). */
+    setPatterns(id: string, options: ChartPatternOptions): Promise<ChartPattern[]>;
     step(id: string, count?: number): Promise<StepResult>;
     placeOrder(id: string, order: OrderRequest): Promise<Account>;
     cancelPendingOrder(id: string): Promise<Account>;

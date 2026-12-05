@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Candle.Core.Indicators;
 using Candle.Core.Market;
+using Candle.Core.Patterns;
 using Candle.Core.Trading;
 using Candle.Engine.MarketData;
 using Candle.Engine.Sessions;
@@ -25,6 +26,7 @@ public sealed class CamelCaseEnumConverter<T>() : JsonStringEnumConverter<T>(Jso
         typeof(CamelCaseEnumConverter<PendingOrderKind>),
         typeof(CamelCaseEnumConverter<TradingEventKind>),
         typeof(CamelCaseEnumConverter<IndicatorType>),
+        typeof(CamelCaseEnumConverter<ChartPatternKind>),
     ])]
 [JsonSerializable(typeof(List<Bar>))]
 [JsonSerializable(typeof(IReadOnlyList<ProviderInfo>))]
@@ -35,6 +37,8 @@ public sealed class CamelCaseEnumConverter<T>() : JsonStringEnumConverter<T>(Jso
 [JsonSerializable(typeof(AccountDto))]
 [JsonSerializable(typeof(IndicatorDefinition[]))]
 [JsonSerializable(typeof(IReadOnlyList<IndicatorValues>))]
+[JsonSerializable(typeof(ChartPatternOptions))]
+[JsonSerializable(typeof(IReadOnlyList<ChartPattern>))]
 [JsonSerializable(typeof(OrderRequest))]
 [JsonSerializable(typeof(StopsRequest))]
 public sealed partial class CandleJsonContext : JsonSerializerContext;

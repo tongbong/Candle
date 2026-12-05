@@ -4,9 +4,12 @@ import {
     SeriesType, TickMarkType, Time, UTCTimestamp
 } from 'lightweight-charts';
 import { Disposable } from '@theia/core/lib/common/disposable';
-import { Bar, IndicatorValues, TradingEvent } from './candle-api.js';
+import { Bar, ChartPattern, IndicatorValues, TradingEvent } from './candle-api.js';
 import { ChartTool, Drawing, DRAWING_COLORS, DrawingPoint, DrawingsPrimitive, Measure, newDrawing, TWO_POINT_KINDS } from './drawings.mjs';
-import { ChartLayout, kindOf, LayoutItem, LineDash, LineDef, lineStyle, LineStyle, PaneLayout } from './indicators.js';
+import {
+    ChartLayout, kindOf, LayoutItem, LineDash, LineDef, lineStyle, LineStyle, NON_INDICATOR_TYPES, PaneLayout, patternsItem
+} from './indicators.js';
+import { PatternsPrimitive, PatternStyle } from './patterns.mjs';
 
 export const UP_COLOR = '#26a69a';
 export const DOWN_COLOR = '#ef5350';
@@ -88,6 +91,11 @@ export class CandleChart implements Disposable {
     protected readonly candles: ISeriesApi<'Candlestick'>;
     protected readonly volume: ISeriesApi<'Histogram'>;
     protected readonly markers: ISeriesMarkersPluginApi<Time>;
+    /** Chart patterns found by the server, drawn over the candles. */
+    protected readonly patterns: PatternsPrimitive;
+    protected patternList: ChartPattern[] = [];
+    /** Style of the figures, from the price pane's layout; undefined when they are not shown. */
+    protected patternStyle?: PatternStyle;
     protected readonly resizeObserver: ResizeObserver;
     protected readonly tooltip: HTMLElement;
     /** Mouse position in the container, where the tooltip follows the crosshair. */
@@ -140,6 +148,8 @@ export class CandleChart implements Disposable {
         this.chart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
         this.candles.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.22 } });
         this.markers = createSeriesMarkers(this.candles, []);
+        this.patterns = new PatternsPrimitive(time => this.timeToX(time));
+        this.candles.attachPrimitive(this.patterns);
         this.chart.subscribeCrosshairMove(this.onCrosshairMove);
         this.tooltip = element('div', 'candle-tooltip');
         container.appendChild(this.tooltip);
@@ -165,6 +175,7 @@ export class CandleChart implements Disposable {
         this.volume.setData(bars.map(toVolume));
         this.markers.setMarkers([]);
         this.setLevels([]);
+        this.setPatterns([]);
         // The whole history is loaded, but only the latest bars are readable: scroll left for the rest.
         this.chart.timeScale().setVisibleLogicalRange({ from: bars.length - INITIAL_VISIBLE_BARS, to: bars.length - 1 + RIGHT_OFFSET });
     }
@@ -190,12 +201,12 @@ export class CandleChart implements Disposable {
 
         let chartIndex = 0;
         layout.forEach((pane, layoutIndex) => {
-            const hasSeries = pane.items.some(i => i.type !== 'hline');
+            const hasSeries = pane.items.some(i => !NON_INDICATOR_TYPES.includes(i.type));
             if (layoutIndex > 0 && !hasSeries) {
                 return;
             }
             const index = layoutIndex === 0 ? 0 : ++chartIndex;
-            const items = pane.items.filter(i => i.type !== 'hline').map(item => this.renderItem(item, index, labels[item.id] ?? '',
+            const items = pane.items.filter(i => !NON_INDICATOR_TYPES.includes(i.type)).map(item => this.renderItem(item, index, labels[item.id] ?? '',
                 pane.items.find(i => i.id === item.source?.id)?.type === 'macd'));
             const anchor = index === 0 ? this.candles : Object.values(items[0]?.series ?? {})[0];
             let drawings: DrawingsPrimitive | undefined;
@@ -207,6 +218,14 @@ export class CandleChart implements Disposable {
             this.panes.push({ layoutIndex, paneId: pane.id, chartIndex: index, items, legend: this.createLegend(layoutIndex), drawings });
         });
         this.refreshDrawings();
+        const patterns = patternsItem(layout);
+        this.patternStyle = patterns && {
+            resistance: lineStyle(patterns, kindOf('patterns').lines[0]),
+            support: lineStyle(patterns, kindOf('patterns').lines[1]),
+            up: UP_COLOR,
+            down: DOWN_COLOR
+        };
+        this.patterns.setPatterns(this.patternList, this.patternStyle);
         this.chart.panes().forEach((p, index) => p.setStretchFactor(index === 0 ? MAIN_PANE_STRETCH : 1));
 
         for (const value of values) {
@@ -235,6 +254,13 @@ export class CandleChart implements Disposable {
                 }
             }
         }
+        this.updateLegends();
+    }
+
+    /** Replaces the chart patterns, all of them at once: each bar may change them. */
+    setPatterns(patterns: ChartPattern[] | null): void {
+        this.patternList = patterns ?? [];
+        this.patterns.setPatterns(this.patternList, this.patternStyle);
         this.updateLegends();
     }
 
@@ -866,6 +892,13 @@ export class CandleChart implements Disposable {
             values.replaceChildren();
             if (pane.layoutIndex === 0) {
                 values.append(...this.priceLegend(time));
+                if (this.patternStyle) {
+                    const group = element('span', 'candle-legend-item');
+                    const count = this.patternList.length;
+                    group.append(element('span', 'candle-legend-label', 'Figures', this.patternStyle.resistance.color),
+                        element('span', 'candle-legend-value', count ? String(count) : 'aucune'));
+                    values.appendChild(group);
+                }
             }
             for (const rendered of pane.items) {
                 const group = element('span', 'candle-legend-item');
