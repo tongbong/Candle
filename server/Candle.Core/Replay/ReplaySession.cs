@@ -5,7 +5,8 @@ using Candle.Core.Trading;
 
 namespace Candle.Core.Replay;
 
-public sealed record StepResult(IReadOnlyList<Bar> Bars, IReadOnlyList<TradingEvent> Events, bool Finished);
+/// <param name="From">Index, among the bars shown, of the first bar that changed.</param>
+public sealed record StepResult(IReadOnlyList<Bar> Bars, IReadOnlyList<TradingEvent> Events, bool Finished, int From = 0);
 
 /// <summary>
 /// Replays a fixed series of daily bars one day at a time, shown in the unit chosen: days, or weeks and months made of
@@ -65,19 +66,28 @@ public sealed class ReplaySession
     /// <summary>Settings of the chart pattern detection; null when the figures are not shown.</summary>
     public ChartPatternSettings? PatternSettings { get; private set; }
 
-    /// <summary>Shows the figures with these settings, or stops when null. Invalid settings change nothing.</summary>
-    public void SetPatterns(ChartPatternSettings? settings)
+    /// <summary>Unit the figures are looked for in, when not the one shown (monthly figures on a weekly chart).</summary>
+    public string? PatternInterval { get; private set; }
+
+    /// <summary>
+    /// Shows the figures with these settings, looked for in <paramref name="interval"/> or in the unit shown, or stops
+    /// when null. Invalid settings change nothing.
+    /// </summary>
+    public void SetPatterns(ChartPatternSettings? settings, string? interval = null)
     {
         settings?.Validate();
+        ValidateUnit(interval);
         PatternSettings = settings;
+        PatternInterval = interval;
     }
 
     /// <summary>
-    /// Figures found in the visible bars only, as a trader would have seen them at the current bar; null when the
-    /// figures are not shown. They are found again at each bar: a line may only appear once a later high confirms it.
+    /// Figures found in the days revealed only, as a trader would have seen them at the current day; null when the
+    /// figures are not shown. They are found again at each step: a line may only appear once a later high confirms it.
+    /// Their points are on the bars of their own unit.
     /// </summary>
     public IReadOnlyList<ChartPattern>? DetectPatterns() =>
-        PatternSettings is { } settings ? ChartPatternDetector.Detect(VisibleBars.ToList(), settings) : null;
+        PatternSettings is { } settings ? ChartPatternDetector.Detect(SeriesIn(PatternInterval ?? Interval).Bars, settings) : null;
 
     /// <summary>
     /// Reveals the days up to the end of the <paramref name="count"/>-th bar to come: with 1, the end of the current
@@ -106,7 +116,7 @@ public sealed class ReplaySession
         if (IsFinished && Account.CloseAtEndOfData(Current) is { } closed)
             events.Add(closed);
 
-        return new StepResult(_visible.Skip(changed).ToList(), events, IsFinished);
+        return new StepResult(_visible.Skip(changed).ToList(), events, IsFinished, changed);
     }
 
     /// <summary>
@@ -114,9 +124,10 @@ public sealed class ReplaySession
     /// unit or an indicator is invalid.
     /// </summary>
     public void ChangeInterval(string interval, IReadOnlyList<IndicatorDefinition> indicators,
-        IReadOnlyDictionary<string, IReadOnlyList<Bar>> benchmarks, ChartPatternSettings? patterns)
+        IReadOnlyDictionary<string, IReadOnlyList<Bar>> benchmarks, ChartPatternSettings? patterns, string? patternInterval = null)
     {
         patterns?.Validate();
+        ValidateUnit(patternInterval);
         var previous = Interval;
         ShowIn(interval);
         try
@@ -129,6 +140,7 @@ public sealed class ReplaySession
             throw;
         }
         PatternSettings = patterns;
+        PatternInterval = patternInterval;
     }
 
     /// <summary>Groups the days into periods of <paramref name="interval"/> and rebuilds the bars shown.</summary>
@@ -171,66 +183,133 @@ public sealed class ReplaySession
         if (indicators.Select(i => i.Id).Distinct().Count() != indicators.Count)
             throw new ArgumentException("Chaque indicateur doit avoir un identifiant unique.");
 
-        // Computing once validates every parameter and source before the session is changed.
-        ComputeAll(indicators, benchmarks, _visible);
+        // Computing once validates every parameter, source and unit before the session is changed.
+        ComputeAll(indicators, benchmarks);
 
         _indicators = indicators;
         _benchmarks = benchmarks;
     }
 
     /// <summary>
-    /// Indicator values for the last <paramref name="count"/> visible bars, computed from visible
-    /// bars only so that no indicator can look ahead.
+    /// Indicator values from the bar <paramref name="from"/> shown, computed from the days revealed only so that no
+    /// indicator can look ahead. An indicator of a higher unit gives each bar the value of its period, which changes
+    /// until the period ends: its values start earlier, at the first bar of the period of <paramref name="from"/>.
     /// </summary>
-    public IReadOnlyList<IndicatorValues> ComputeIndicators(int? count = null)
+    public IReadOnlyList<IndicatorValues> ComputeIndicators(int from = 0)
     {
-        var skip = count is { } n ? Math.Max(0, _visible.Count - n) : 0;
-        return ComputeAll(_indicators, _benchmarks, _visible)
-            .Select(values => values with { Lines = values.Lines.ToDictionary(line => line.Key, line => line.Value[skip..]) })
+        from = Math.Clamp(from, 0, _visible.Count);
+        return ComputeAll(_indicators, _benchmarks)
+            .Select(c =>
+            {
+                var start = c.Map is { } map ? PeriodStartIndex(map, from) : from;
+                return new IndicatorValues(c.Values.Id,
+                    c.Values.Lines.ToDictionary(line => line.Key, line => line.Value[start..]), start);
+            })
             .ToList();
     }
 
-    /// <summary>Computes in order, so that a moving average can use an indicator listed before it.</summary>
-    private List<IndicatorValues> ComputeAll(IReadOnlyList<IndicatorDefinition> indicators,
-        IReadOnlyDictionary<string, IReadOnlyList<Bar>> benchmarks, IReadOnlyList<Bar> visible)
+    /// <summary>First bar shown in the same period of the indicator's unit as the bar <paramref name="index"/>.</summary>
+    private static int PeriodStartIndex(int[] map, int index)
     {
-        var computed = new Dictionary<string, IReadOnlyDictionary<string, decimal?[]>>();
-        var results = new List<IndicatorValues>();
+        if (index >= map.Length)
+            return index;
+        while (index > 0 && map[index - 1] == map[index])
+            index--;
+        return index;
+    }
+
+    /// <summary>
+    /// Bars of a unit made of the days revealed, the last one maybe incomplete. <c>Map</c> gives, for each bar shown, the
+    /// bar of that unit holding its last day; null for the unit shown.
+    /// </summary>
+    private sealed record UnitSeries(IReadOnlyList<Bar> Bars, int[]? Map);
+
+    private UnitSeries SeriesIn(string unit)
+    {
+        if (unit == Interval)
+            return new UnitSeries(_visible, null);
+        ValidateUnit(unit);
+        var bars = new List<Bar>();
+        var map = new int[_visible.Count];
+        DateOnly? period = null;
+        for (var day = 0; day <= _cursor; day++)
+        {
+            var start = Intervals.PeriodStart(unit, _days[day].Time);
+            if (start == period)
+                bars[^1] = Intervals.Merge(bars[^1], _days[day]);
+            else
+                bars.Add(_days[day]);
+            period = start;
+            map[_periods[day]] = bars.Count - 1;
+        }
+        return new UnitSeries(bars, map);
+    }
+
+    private static void ValidateUnit(string? unit)
+    {
+        if (unit is not null && !Intervals.All.Contains(unit))
+            throw new ArgumentException($"Unité inconnue : {unit}.");
+    }
+
+    /// <summary>
+    /// Computes in order, so that a moving average can use an indicator listed before it, in that indicator's unit.
+    /// Each indicator is computed on the bars of its unit, then given to the bars shown.
+    /// </summary>
+    private List<(IndicatorValues Values, int[]? Map)> ComputeAll(IReadOnlyList<IndicatorDefinition> indicators,
+        IReadOnlyDictionary<string, IReadOnlyList<Bar>> benchmarks)
+    {
+        var series = new Dictionary<string, UnitSeries>();
+        var computed = new Dictionary<string, (string Unit, IReadOnlyDictionary<string, decimal?[]> Lines)>();
+        var results = new List<(IndicatorValues, int[]?)>();
         foreach (var indicator in indicators)
         {
+            // A moving average of an indicator is in the unit of that indicator.
+            var unit = indicator.SourceId is { } source && computed.TryGetValue(source, out var parent)
+                ? parent.Unit
+                : indicator.Interval ?? Interval;
+            if (!series.TryGetValue(unit, out var unitSeries))
+                series[unit] = unitSeries = SeriesIn(unit);
+            var bars = unitSeries.Bars;
+
             var lines = indicator switch
             {
                 { SourceId: not null } => IndicatorEngine.ComputeOnSeries(indicator, SourceValues(indicator, computed)),
                 { SourceLine: IndicatorDefinition.VolumeSource } =>
-                    IndicatorEngine.ComputeOnSeries(indicator, visible.Select(b => (decimal?)b.Volume).ToArray()),
-                _ => IndicatorEngine.Compute(indicator, visible, BenchmarkFor(indicator, benchmarks), Interval),
+                    IndicatorEngine.ComputeOnSeries(indicator, bars.Select(b => (decimal?)b.Volume).ToArray()),
+                _ => IndicatorEngine.Compute(indicator, bars, BenchmarkFor(indicator, benchmarks, unit), unit),
             };
-            computed[indicator.Id] = lines;
-            results.Add(new IndicatorValues(indicator.Id, lines));
+            computed[indicator.Id] = (unit, lines);
+
+            var shown = unitSeries.Map is { } map
+                ? lines.ToDictionary(line => line.Key, line => map.Select(i => line.Value[i]).ToArray())
+                : lines;
+            results.Add((new IndicatorValues(indicator.Id, shown), unitSeries.Map));
         }
         return results;
     }
 
-    private static decimal?[] SourceValues(IndicatorDefinition indicator, Dictionary<string, IReadOnlyDictionary<string, decimal?[]>> computed)
+    private static decimal?[] SourceValues(IndicatorDefinition indicator,
+        Dictionary<string, (string Unit, IReadOnlyDictionary<string, decimal?[]> Lines)> computed)
     {
         if (!computed.TryGetValue(indicator.SourceId!, out var source))
             throw new ArgumentException($"L'indicateur source « {indicator.SourceId} » doit être placé avant « {indicator.Id} ».");
-        var line = indicator.SourceLine ?? source.Keys.First();
-        return source.TryGetValue(line, out var values)
+        var line = indicator.SourceLine ?? source.Lines.Keys.First();
+        return source.Lines.TryGetValue(line, out var values)
             ? values
             : throw new ArgumentException($"La ligne « {line} » n'existe pas dans l'indicateur « {indicator.SourceId} ».");
     }
 
     /// <summary>
-    /// The benchmark's daily bars up to the current day, in the unit shown: an incomplete week of the asset is compared
-    /// with the same days of the index, not with its whole week.
+    /// The benchmark's daily bars up to the current day, in <paramref name="unit"/>: an incomplete week of the asset is
+    /// compared with the same days of the index, not with its whole week.
     /// </summary>
-    private IReadOnlyList<Bar>? BenchmarkFor(IndicatorDefinition indicator, IReadOnlyDictionary<string, IReadOnlyList<Bar>> benchmarks)
+    private IReadOnlyList<Bar>? BenchmarkFor(IndicatorDefinition indicator, IReadOnlyDictionary<string, IReadOnlyList<Bar>> benchmarks,
+        string unit)
     {
         if (indicator.BenchmarkKey is not { } key || !benchmarks.TryGetValue(key, out var days))
             return null;
         var today = Intervals.Day(Current.Time);
-        return Intervals.Aggregate(days.TakeWhile(d => Intervals.Day(d.Time) <= today), Interval);
+        return Intervals.Aggregate(days.TakeWhile(d => Intervals.Day(d.Time) <= today), unit);
     }
 
     public void PlaceMarketOrder(Side side, decimal quantity, decimal? stopLoss, decimal? takeProfit)

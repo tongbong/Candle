@@ -74,12 +74,19 @@ export interface IndicatorDefinition {
     /** Earlier indicator averaged by a moving average, instead of the closing price. */
     sourceId?: string;
     sourceLine?: string;
+    /** Unit the indicator is computed in, when not the chart's: a monthly average on weekly bars. */
+    interval?: string;
 }
 
-/** One array per line (e.g. upper / middle / lower), aligned with the bars it was sent with. */
+/** One array per line (e.g. upper / middle / lower), from the bar `start` shown. */
 export interface IndicatorValues {
     id: string;
     lines: Record<string, (number | null)[]>;
+    /**
+     * Index, among the bars shown, of the bar the first values belong to. An indicator of a higher unit starts at the
+     * first bar of its period under way, whose value changes until the period ends.
+     */
+    start: number;
 }
 
 export type ChartPatternKind = 'descendingLine' | 'rectangle' | 'ascendingTriangle' | 'descendingTriangle'
@@ -120,6 +127,8 @@ export interface ChartPatternOptions {
     enabled: boolean;
     /** Every figure of the history, or only the best one forming or broken recently. */
     allPatterns: boolean;
+    /** Unit the figures are looked for in, when not the chart's. */
+    interval?: string;
 }
 
 export interface Session {

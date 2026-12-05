@@ -109,6 +109,33 @@ export const ITEM_KINDS: ItemKind[] = [
     }
 ];
 
+/** Units from the shortest, with their names. */
+export const UNITS: { value: string, label: string }[] = [
+    { value: '1d', label: 'Jour' },
+    { value: '1w', label: 'Semaine' },
+    { value: '1mo', label: 'Mois' }
+];
+
+export function unitLabel(unit: string): string {
+    return UNITS.find(u => u.value === unit)?.label ?? unit;
+}
+
+/** Units an indicator can be computed in on a chart of `unit`: the longer ones, as a day says little on a week. */
+export function higherUnits(unit: string): string[] {
+    const index = UNITS.findIndex(u => u.value === unit);
+    return index < 0 ? [] : UNITS.slice(index + 1).map(u => u.value);
+}
+
+/** Whether an item can be computed in another unit: not lines, nor averages of the volume or of another indicator. */
+export function hasOwnUnit(item: LayoutItem): boolean {
+    return item.type !== 'hline' && !item.source && !item.onVolume;
+}
+
+/** Unit an item is computed in, when not the chart's: its own, or that of the indicator it averages. */
+export function itemUnit(item: LayoutItem, layout: ChartLayout): string | undefined {
+    return item.source ? layout.flatMap(p => p.items).find(i => i.id === item.source!.id)?.interval : item.interval;
+}
+
 /** Indicators that open a pane, offered by « Ajouter un panneau ». */
 export const PANE_TYPES: ItemType[] = ['rsi', 'macd', 'relativeStrength'];
 /** What the price pane's settings can add. */
@@ -129,6 +156,11 @@ export interface LayoutItem {
     source?: { id: string, line: string };
     /** For a moving average of the volume, drawn over the volume bars. */
     onVolume?: boolean;
+    /**
+     * Unit the item is computed in, longer than the chart's: each bar then shows the value of its week or month.
+     * Undefined for the chart's own unit; a moving average of an indicator is in that indicator's unit.
+     */
+    interval?: string;
 }
 
 /** The price pane comes first; in the others the first item is the pane's indicator. */
@@ -191,12 +223,14 @@ export function layoutLabels(layout: ChartLayout, provider: string, symbol: stri
     for (const item of layout.flatMap(p => p.items)) {
         const kind = kindOf(item.type);
         const values = kind.params.map(p => formatParam(item.params[p.name] ?? p.default)).join(' ');
+        // « MM 30 · Mois »; an average of an indicator shows the unit through the indicator's name.
+        const unit = item.interval && hasOwnUnit(item) ? ` · ${unitLabel(item.interval)}` : '';
         if (item.type === 'relativeStrength') {
-            labels[item.id] = `${kind.label} / ${resolveBenchmark(item, provider, symbol)}`;
+            labels[item.id] = `${kind.label} / ${resolveBenchmark(item, provider, symbol)}${unit}`;
         } else if (item.type === 'hline') {
             labels[item.id] = `Niveau ${values}`;
         } else if (item.type === 'patterns') {
-            labels[item.id] = kind.label;
+            labels[item.id] = `${kind.label}${unit}`;
         } else if (item.onVolume) {
             labels[item.id] = `${kind.label} ${values} du volume`;
         } else if (item.source) {
@@ -206,7 +240,7 @@ export function layoutLabels(layout: ChartLayout, provider: string, symbol: stri
                 ? ` · ${sourceKind.lines.find(l => l.name === item.source!.line)?.label}` : '';
             labels[item.id] = `${kind.label} ${values} de ${source ? labels[source.id] : '?'}${lineLabel}`;
         } else {
-            labels[item.id] = `${kind.label} ${values}`;
+            labels[item.id] = `${kind.label} ${values}${unit}`;
         }
     }
     return labels;
@@ -246,7 +280,7 @@ export function patternsItem(layout: ChartLayout): LayoutItem | undefined {
 /** Whether the server should look for chart patterns, and which. */
 export function toPatternOptions(layout: ChartLayout): ChartPatternOptions {
     const item = patternsItem(layout);
-    return { enabled: !!item, allPatterns: (item?.params.all ?? 1) !== 0 };
+    return { enabled: !!item, allPatterns: (item?.params.all ?? 1) !== 0, interval: item?.interval };
 }
 
 /** What the server computes: every indicator, in pane order. */
@@ -258,6 +292,7 @@ export function toDefinitions(layout: ChartLayout, provider: string, symbol: str
         benchmark: i.type === 'relativeStrength' ? resolveBenchmark(i, provider, symbol) : undefined,
         benchmarkProvider: i.type === 'relativeStrength' ? i.benchmarkProvider || undefined : undefined,
         sourceId: i.source?.id,
-        sourceLine: i.onVolume ? 'volume' : i.source?.line
+        sourceLine: i.onVolume ? 'volume' : i.source?.line,
+        interval: hasOwnUnit(i) ? i.interval : undefined
     }));
 }

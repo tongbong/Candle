@@ -375,7 +375,7 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
             this.barTimes.push(...times.filter(time => time !== this.barTimes.at(-1)));
             this.currentTime = result.currentTime;
             this.chart?.appendBars(result.bars);
-            this.chart?.appendValues(result.indicators, times);
+            this.chart?.appendValues(result.indicators, this.barTimes);
             this.chart?.setPatterns(result.patterns);
             this.lastBar = result.bars.at(-1) ?? this.lastBar;
             if (result.events.length) {
@@ -758,6 +758,7 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
                 .map(name => ({ name, label: PROVIDER_LABELS[name] ?? name }))}
             provider={this.activeProvider}
             symbol={this.activeSymbol}
+            interval={this.session?.interval ?? this.setup.interval}
             warmup={Number(this.setup.warmup) || Infinity}
             defaultLevel={this.chart?.lastValueOfPane(draft.index) ?? DEFAULT_LEVELS[draft.pane.items[0]?.type] ?? 0}
             busy={this.busy}
@@ -884,7 +885,7 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
                     <button className='theia-button candle-buy' disabled={!canTrade} onClick={() => this.placeOrder('long')}>Acheter</button>
                     <button className='theia-button candle-sell' disabled={!canTrade} onClick={() => this.placeOrder('short')}>Vendre</button>
                 </div>}
-            <div className='candle-hint'>Les ordres sont exécutés à l'ouverture de la bougie suivante.</div>
+            <div className='candle-hint'>Les ordres sont exécutés à l'ouverture du jour suivant.</div>
         </section>;
     }
 
