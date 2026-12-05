@@ -14,7 +14,6 @@ public sealed record StepResult(IReadOnlyList<Bar> Bars, IReadOnlyList<TradingEv
 public sealed class ReplaySession
 {
     private readonly IReadOnlyList<Bar> _bars;
-    private readonly TimeSpan _duration;
     private int _cursor;
     private IReadOnlyList<IndicatorDefinition> _indicators = [];
     private IReadOnlyDictionary<string, IReadOnlyList<Bar>> _benchmarks = new Dictionary<string, IReadOnlyList<Bar>>();
@@ -29,7 +28,7 @@ public sealed class ReplaySession
         Interval = interval;
         Account = account;
         _bars = bars;
-        _duration = Intervals.Duration(interval);
+        Intervals.Duration(interval); // Rejects an unknown unit.
         _cursor = startIndex;
     }
 
@@ -48,7 +47,7 @@ public sealed class ReplaySession
     public IEnumerable<Bar> VisibleBars => _bars.Take(_cursor + 1);
 
     /// <summary>Period covered by the whole series, used to load benchmark data over the same span.</summary>
-    public (DateTimeOffset From, DateTimeOffset To) DataRange => (_bars[0].Time, _bars[^1].Time + _duration);
+    public (DateTimeOffset From, DateTimeOffset To) DataRange => (_bars[0].Time, Intervals.BarEnd(Interval, _bars[^1].Time));
 
     public IReadOnlyList<IndicatorDefinition> Indicators => _indicators;
 
@@ -131,7 +130,7 @@ public sealed class ReplaySession
                 { SourceId: not null } => IndicatorEngine.ComputeOnSeries(indicator, SourceValues(indicator, computed)),
                 { SourceLine: IndicatorDefinition.VolumeSource } =>
                     IndicatorEngine.ComputeOnSeries(indicator, visible.Select(b => (decimal?)b.Volume).ToArray()),
-                _ => IndicatorEngine.Compute(indicator, visible, BenchmarkFor(indicator, benchmarks), _duration),
+                _ => IndicatorEngine.Compute(indicator, visible, BenchmarkFor(indicator, benchmarks), Interval),
             };
             computed[indicator.Id] = lines;
             results.Add(new IndicatorValues(indicator.Id, lines));

@@ -80,7 +80,7 @@ npx wrangler deploy
 
 1. Choisir la source (Yahoo par défaut, pour actions / indices / forex ; Binance pour la crypto), puis le
    symbole : taper le nom de l'entreprise ou de l'actif (« LVMH », « CAC 40 », « Bitcoin ») et choisir
-   dans la liste (↑ ↓ Entrée). Choisir l'unité (jour ou semaine, semaine par défaut) et la date de départ ; tout l'historique avant cette date est affiché.
+   dans la liste (↑ ↓ Entrée). Choisir l'unité (jour, semaine ou mois, semaine par défaut) et la date de départ ; tout l'historique avant cette date est affiché.
    Le bouton **?** tire une date au hasard pour ne pas savoir ce qui va arriver.
 2. **Charger** : l'historique s'affiche jusqu'à la date de départ.
 3. Avancer avec **→** (Maj + → : 10 bougies), **Espace** pour lecture/pause, ou les boutons sous le graphique.
@@ -107,8 +107,8 @@ suivant.
 
 La légende de chaque panneau affiche les valeurs de la bougie sous la souris, et celles de la dernière bougie
 sinon. Une infobulle suit le curseur avec la date, l'ouverture, le plus haut, le plus bas, la clôture, la
-variation, le volume et les indicateurs du panneau survolé. En journalier et en hebdo, les dates sont affichées
-sans heure.
+variation, le volume et les indicateurs du panneau survolé. Les dates sont affichées sans heure ; un mois porte
+la date de son premier jour de cotation.
 
 | Indicateur | Affichage | Paramètres par défaut |
 |---|---|---|
@@ -134,12 +134,12 @@ l'historique disponible avant la date de départ est chargé ; si vous le limite
 plus longue période utilisée (le panneau le signale).
 
 Les données téléchargées sont mises en cache dans `%LOCALAPPDATA%\candle\cache`.
-Les unités disponibles sont le jour et la semaine.
+Les unités disponibles sont le jour, la semaine et le mois.
 
 Les cours Yahoo sont ajustés des divisions d'actions et des dividendes, comme sur ProRealTime (à quelques
 dixièmes de % près) : Apple cotait ~109 $ début 2015, soit ~27 $ après la division par 4 de 2020, un peu moins
 une fois les dividendes déduits. Les volumes ne sont pas ajustés. Les semaines vont du lundi au vendredi et
-portent la date de leur premier jour ; l'historique s'arrête à la dernière bougie terminée avant le départ.
+portent la date de leur premier jour, de même que les mois (calendaires) ; l'historique s'arrête à la dernière bougie terminée avant le départ.
 
 ## Figures chartistes
 
@@ -158,7 +158,7 @@ Sur le graphique :
   clôture repassée sous l'oblique).
 
 « Tout l'historique » montre toutes les figures ; décoché, seulement la meilleure en formation ou cassée
-récemment. Les réglages sont ceux calibrés pour l'unité (jour ou semaine). Le moteur cherche les figures à chaque
+récemment. Les réglages sont ceux calibrés pour l'unité (jour, semaine ou mois). Le moteur cherche les figures à chaque
 bougie, **sur les seules bougies révélées** : une figure peut apparaître après coup, quand un nouveau sommet
 confirme l'oblique, mais jamais grâce au futur. La légende du graphique indique le nombre de figures trouvées.
 
