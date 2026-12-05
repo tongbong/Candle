@@ -95,6 +95,19 @@
     border-top: 1px solid var(--theia-panel-border);
 }
 
+/* Buttons keep their label on one line; the session summary on the right gives way first. */
+.candle-replay-bar > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.candle-replay-bar > .candle-muted {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .candle-spacer {
     flex: 1;
 }
