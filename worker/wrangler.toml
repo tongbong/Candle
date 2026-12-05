@@ -2,3 +2,5 @@
 name = "candle"
 main = "worker.js"
 compatibility_date = "2026-12-01"
+# Only the workers.dev address: no preview address per version.
+preview_urls = false
