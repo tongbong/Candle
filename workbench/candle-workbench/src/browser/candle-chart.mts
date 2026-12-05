@@ -107,6 +107,8 @@ export class CandleChart implements Disposable {
     /** Decimals of the prices, from their magnitude. */
     protected pricePrecision = 2;
     protected title = '';
+    /** Unit of the bars, which sets how their dates read. */
+    protected interval = '1d';
 
     protected bars: Bar[] = [];
     protected barIndex = new Map<number, number>();
@@ -132,7 +134,7 @@ export class CandleChart implements Disposable {
             // Daily and weekly bars only: labelled with their date, without time.
             timeScale: { timeVisible: false, rightOffset: RIGHT_OFFSET, tickMarkFormatter: dayTickMark },
             crosshair: { mode: 0 },
-            localization: { locale: 'fr-FR', timeFormatter: (time: Time) => formatBarTime(time as number) }
+            localization: { locale: 'fr-FR', timeFormatter: (time: Time) => this.formatTime(time as number) }
         });
         this.candles = this.chart.addSeries(CandlestickSeries, {
             upColor: UP_COLOR, downColor: DOWN_COLOR,
@@ -164,10 +166,14 @@ export class CandleChart implements Disposable {
         this.applyTheme();
     }
 
-    /** @param title shown at the start of the price pane legend */
-    setBars(bars: Bar[], title: string): void {
+    /**
+     * @param title shown at the start of the price pane legend
+     * @param interval unit of the bars: months read « janvier 2020 », other bars by their day
+     */
+    setBars(bars: Bar[], title: string, interval: string): void {
         this.pricePrecision = pricePrecision(bars.at(-1)?.close ?? 1);
         this.title = title;
+        this.interval = interval;
         this.bars = [...bars];
         this.barIndex = new Map(bars.map((b, i) => [b.time, i]));
         this.candles.applyOptions({ priceFormat: frenchFormat(this.pricePrecision) });
@@ -212,7 +218,7 @@ export class CandleChart implements Disposable {
             let drawings: DrawingsPrimitive | undefined;
             if (anchor) {
                 this.addLevels(pane, anchor);
-                drawings = new DrawingsPrimitive(time => this.timeToX(time), formatBarTime);
+                drawings = new DrawingsPrimitive(time => this.timeToX(time), time => this.formatTime(time));
                 anchor.attachPrimitive(drawings);
             }
             this.panes.push({ layoutIndex, paneId: pane.id, chartIndex: index, items, legend: this.createLegend(layoutIndex), drawings });
@@ -288,6 +294,10 @@ export class CandleChart implements Disposable {
         }
         const first = this.panes.find(p => p.layoutIndex === layoutIndex)?.items[0];
         return first ? this.lastValues.get(Object.values(first.series)[0]) : undefined;
+    }
+
+    protected formatTime(unixSeconds: number): string {
+        return formatBarTime(unixSeconds, this.interval);
     }
 
     /** Picks up colors from the active Theia theme. */
@@ -837,7 +847,7 @@ export class CandleChart implements Disposable {
             return line;
         };
         const rows = [
-            element('div', 'candle-tooltip-date', formatBarTime(bar.time)),
+            element('div', 'candle-tooltip-date', this.formatTime(bar.time)),
             row('Ouverture', formatNumber(bar.open, precision)),
             row('Plus haut', formatNumber(bar.high, precision)),
             row('Plus bas', formatNumber(bar.low, precision)),
@@ -930,7 +940,7 @@ export class CandleChart implements Disposable {
             [element('span', 'candle-legend-field', label), element('span', 'candle-legend-value', formatNumber(value, precision))];
         return [
             element('span', 'candle-legend-title', this.title),
-            element('span', 'candle-legend-field', formatBarTime(bar.time)),
+            element('span', 'candle-legend-field', this.formatTime(bar.time)),
             ...field('O', bar.open), ...field('H', bar.high), ...field('B', bar.low), ...field('C', bar.close),
             element('span', 'candle-legend-value', change === undefined ? '' : `${change >= 0 ? '+' : ''}${formatNumber(change, 2)} %`,
                 change === undefined ? undefined : change >= 0 ? UP_COLOR : DOWN_COLOR),
@@ -1012,9 +1022,11 @@ function barDate(unixSeconds: number): Date {
     return new Date((unixSeconds + 12 * 3600) * 1000);
 }
 
-/** « 05/01/2015 ». */
-export function formatBarTime(unixSeconds: number): string {
-    return barDate(unixSeconds).toLocaleDateString('fr-FR', { timeZone: 'UTC' });
+/** « 05/01/2015 », or « janvier 2015 » for a month. */
+export function formatBarTime(unixSeconds: number, interval?: string): string {
+    return barDate(unixSeconds).toLocaleDateString('fr-FR', interval === '1mo'
+        ? { timeZone: 'UTC', month: 'long', year: 'numeric' }
+        : { timeZone: 'UTC' });
 }
 
 /** Axis labels, from the same corrected date as the bars. */

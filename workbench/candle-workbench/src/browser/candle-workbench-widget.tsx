@@ -294,7 +294,7 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
             this.remainingBars = session.remainingBars;
             this.barTimes = session.bars.map(b => b.time);
             const name = this.setup.symbolName;
-            this.chart?.setBars(session.bars, name ? `${name} (${session.symbol})` : session.symbol);
+            this.chart?.setBars(session.bars, name ? `${name} (${session.symbol})` : session.symbol, session.interval);
             this.chart?.setDrawings(await this.drawingStore.get(session.provider, session.symbol));
             this.title.label = `${session.symbol} · ${INTERVAL_LABELS[session.interval] ?? session.interval}`;
             this.title.caption = name ? `${name} (${session.symbol})` : session.symbol;
@@ -737,7 +737,7 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
             </button>
             <span className='candle-spacer' />
             {this.session && this.lastBar && <span className='candle-muted'>
-                {this.session.name ? `${this.session.name} (${this.session.symbol})` : this.session.symbol} · {this.session.interval} · {formatBarTime(this.lastBar.time)} ·{' '}
+                {this.session.name ? `${this.session.name} (${this.session.symbol})` : this.session.symbol} · {INTERVAL_LABELS[this.session.interval] ?? this.session.interval} · {this.formatTime(this.lastBar.time)} ·{' '}
                 {this.finished ? 'Replay terminé' : `${this.remainingBars} bougies restantes`}
             </span>}
         </div>;
@@ -874,7 +874,7 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
     }
 
     protected formatTime(unixSeconds: number): string {
-        return formatBarTime(unixSeconds);
+        return formatBarTime(unixSeconds, this.session?.interval);
     }
 
     protected formatPrice(price: number): string {

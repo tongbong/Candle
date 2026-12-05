@@ -107,8 +107,8 @@ suivant.
 
 La légende de chaque panneau affiche les valeurs de la bougie sous la souris, et celles de la dernière bougie
 sinon. Une infobulle suit le curseur avec la date, l'ouverture, le plus haut, le plus bas, la clôture, la
-variation, le volume et les indicateurs du panneau survolé. Les dates sont affichées sans heure ; un mois porte
-la date de son premier jour de cotation.
+variation, le volume et les indicateurs du panneau survolé. Les dates sont affichées sans heure, et en mois et
+année pour l'unité mensuelle (« janvier 2020 »).
 
 | Indicateur | Affichage | Paramètres par défaut |
 |---|---|---|
