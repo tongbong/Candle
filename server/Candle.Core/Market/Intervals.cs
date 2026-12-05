@@ -35,4 +35,41 @@ public static class Intervals
     /// so their day is taken 12 hours later in UTC.
     /// </summary>
     public static DateOnly Day(DateTimeOffset time) => DateOnly.FromDateTime(time.UtcDateTime.AddHours(12));
+
+    /// <summary>First day of the period a bar falls in: its day, the Monday of its week, or the 1st of its month.</summary>
+    public static DateOnly PeriodStart(string interval, DateTimeOffset time)
+    {
+        var day = Day(time);
+        return interval switch
+        {
+            "1d" => day,
+            "1w" => day.AddDays(-(((int)day.DayOfWeek + 6) % 7)),
+            "1mo" => new DateOnly(day.Year, day.Month, 1),
+            _ => throw new ArgumentException($"Unknown interval '{interval}'.", nameof(interval)),
+        };
+    }
+
+    /// <summary>
+    /// One bar per period of <paramref name="interval"/>: the open of its first day, the close of its last, dated by its
+    /// first day. The last period may be incomplete: it shows the days given so far.
+    /// </summary>
+    public static List<Bar> Aggregate(IEnumerable<Bar> days, string interval)
+    {
+        var bars = new List<Bar>();
+        DateOnly? period = null;
+        foreach (var day in days)
+        {
+            var start = PeriodStart(interval, day.Time);
+            if (start == period)
+                bars[^1] = Merge(bars[^1], day);
+            else
+                bars.Add(day);
+            period = start;
+        }
+        return bars;
+    }
+
+    /// <summary>A bar extended by the next one.</summary>
+    public static Bar Merge(Bar bar, Bar next) =>
+        new(bar.Time, bar.Open, Math.Max(bar.High, next.High), Math.Min(bar.Low, next.Low), next.Close, bar.Volume + next.Volume);
 }

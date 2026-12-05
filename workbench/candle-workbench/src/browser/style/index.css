@@ -512,6 +512,25 @@
 
 /* ---- Drawings ---------------------------------------------------------------------------- */
 
+.candle-segmented {
+    display: inline-flex;
+}
+
+.candle-segmented .theia-button {
+    border-radius: 0;
+    margin: 0;
+}
+
+.candle-segmented .theia-button:first-child {
+    border-radius: 2px 0 0 2px;
+}
+
+.candle-segmented .theia-button:last-child {
+    border-radius: 0 2px 2px 0;
+}
+
+.candle-segmented .theia-button.candle-active,
+.candle-segmented .theia-button.candle-active:hover,
 .candle-drawing-tool.candle-active {
     background: var(--theia-button-background);
     color: var(--theia-button-foreground);

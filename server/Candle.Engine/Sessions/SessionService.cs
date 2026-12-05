@@ -20,6 +20,12 @@ public sealed record CreateSessionRequest(
     IReadOnlyList<IndicatorDefinition>? Indicators = null,
     ChartPatternOptions? Patterns = null);
 
+/// <summary>The unit to show a session in, with its indicators and figures.</summary>
+public sealed record IntervalRequest(
+    string Interval,
+    IReadOnlyList<IndicatorDefinition>? Indicators = null,
+    ChartPatternOptions? Patterns = null);
+
 /// <summary>
 /// Whether the chart patterns are shown, with the settings calibrated for the session's unit.
 /// </summary>
@@ -60,12 +66,13 @@ public sealed class SessionService(MarketDataService marketData)
         if (request.Start >= DateTimeOffset.UtcNow)
             throw new ArgumentException("La date de départ doit être dans le passé.");
 
-        var bars = await marketData.GetBarsAsync(provider.Name, request.Symbol.Trim(), request.Interval, from, to, ct);
-        // Only bars over before the start day are history: the week of the start would otherwise show days
-        // still to come.
+        // The session replays days, whatever the unit shown: the unit can then change during the replay.
+        var days = await marketData.GetBarsAsync(provider.Name, request.Symbol.Trim(), "1d", from, to, ct);
+        // History is the days before the start day, the week or month of the start shown as far as it has gone.
         var startDay = DateOnly.FromDateTime(request.Start.UtcDateTime);
-        var history = bars.Where(b => LastDay(b, request.Interval) < startDay).TakeLast(request.Warmup ?? int.MaxValue).ToList();
-        var future = bars.Where(b => LastDay(b, request.Interval) >= startDay).Take(request.Count).ToList();
+        var history = LastPeriods(days.Where(b => Intervals.Day(b.Time) < startDay), request.Interval, request.Warmup);
+        var future = FirstPeriods(days.Where(b => Intervals.Day(b.Time) >= startDay), request.Interval, request.Count,
+            history.Count > 0 ? Intervals.PeriodStart(request.Interval, history[^1].Time) : null);
         if (history.Count == 0)
             throw new MarketDataException("Aucune donnée avant la date de départ : symbole inconnu ou historique indisponible.");
         if (future.Count == 0)
@@ -88,6 +95,36 @@ public sealed class SessionService(MarketDataService marketData)
     public async Task<IReadOnlyList<IndicatorValues>> SetIndicatorsAsync(ReplaySession session,
         IReadOnlyList<IndicatorDefinition> indicators, CancellationToken ct)
     {
+        var (definitions, benchmarks) = await PrepareIndicatorsAsync(session, indicators, ct);
+        lock (session.Gate)
+        {
+            session.SetIndicators(definitions, benchmarks);
+            return session.ComputeIndicators();
+        }
+    }
+
+    /// <summary>
+    /// Shows the session in another unit at the same day, with the indicators and figures of that unit. Without
+    /// indicators, the current ones are kept; without figure options, they stay shown or hidden as they were.
+    /// </summary>
+    public async Task ChangeIntervalAsync(ReplaySession session, IntervalRequest request, CancellationToken ct)
+    {
+        Intervals.Duration(request.Interval);
+        var (definitions, benchmarks) = await PrepareIndicatorsAsync(session, request.Indicators ?? session.Indicators, ct);
+        lock (session.Gate)
+        {
+            var patterns = request.Patterns?.SettingsFor(request.Interval)
+                ?? (session.PatternSettings is { } current
+                    ? ChartPatternSettings.For(request.Interval) with { AllPatterns = current.AllPatterns }
+                    : null);
+            session.ChangeInterval(request.Interval, definitions, benchmarks, patterns);
+        }
+    }
+
+    /// <summary>The definitions with their benchmark filled in, and the daily bars of every benchmark they use.</summary>
+    private async Task<(IReadOnlyList<IndicatorDefinition>, Dictionary<string, IReadOnlyList<Bar>>)> PrepareIndicatorsAsync(
+        ReplaySession session, IReadOnlyList<IndicatorDefinition> indicators, CancellationToken ct)
+    {
         indicators = indicators
             .Select(i => i with
             {
@@ -105,18 +142,13 @@ public sealed class SessionService(MarketDataService marketData)
             if (benchmarks.ContainsKey(indicator.BenchmarkKey!))
                 continue;
 
-            var bars = await marketData.GetBarsAsync(indicator.BenchmarkProvider!, indicator.Benchmark, session.Interval,
+            var bars = await marketData.GetBarsAsync(indicator.BenchmarkProvider!, indicator.Benchmark, "1d",
                 from, Min(DateTimeOffset.UtcNow, to), ct);
             if (bars.Count == 0)
                 throw new MarketDataException($"Aucune donnée pour le symbole de comparaison {indicator.Benchmark}.");
             benchmarks[indicator.BenchmarkKey!] = bars;
         }
-
-        lock (session.Gate)
-        {
-            session.SetIndicators(indicators, benchmarks);
-            return session.ComputeIndicators();
-        }
+        return (indicators, benchmarks);
     }
 
     public ReplaySession Get(Guid id) =>
@@ -126,17 +158,40 @@ public sealed class SessionService(MarketDataService marketData)
 
     private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a < b ? a : b;
 
-    /// <summary>
-    /// Last calendar day a bar covers: its own day, the Sunday ending its week, or the last day of its month.
-    /// </summary>
-    private static DateOnly LastDay(Bar bar, string interval)
+    /// <summary>The days of the last <paramref name="count"/> periods of <paramref name="interval"/>; all of them when null.</summary>
+    private static List<Bar> LastPeriods(IEnumerable<Bar> days, string interval, int? count)
     {
-        var day = Intervals.Day(bar.Time);
-        return interval switch
+        var list = days.ToList();
+        if (count is not { } n)
+            return list;
+        var periods = list.Select(d => Intervals.PeriodStart(interval, d.Time)).Distinct().ToList();
+        if (periods.Count <= n)
+            return list;
+        var first = periods[^n];
+        return list.Where(d => Intervals.PeriodStart(interval, d.Time) >= first).ToList();
+    }
+
+    /// <summary>
+    /// The days of the first <paramref name="count"/> periods of <paramref name="interval"/>; the rest of the period
+    /// already started, <paramref name="current"/>, counts as one.
+    /// </summary>
+    private static List<Bar> FirstPeriods(IEnumerable<Bar> days, string interval, int count, DateOnly? current)
+    {
+        var result = new List<Bar>();
+        var seen = 0;
+        DateOnly? period = current;
+        foreach (var day in days)
         {
-            "1w" => day.AddDays(6 - ((int)day.DayOfWeek + 6) % 7),
-            "1mo" => new DateOnly(day.Year, day.Month, 1).AddMonths(1).AddDays(-1),
-            _ => day,
-        };
+            var start = Intervals.PeriodStart(interval, day.Time);
+            if (start != period)
+                seen++;
+            else if (seen == 0)
+                seen = 1;
+            if (seen > count)
+                break;
+            result.Add(day);
+            period = start;
+        }
+        return result;
     }
 }

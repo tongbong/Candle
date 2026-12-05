@@ -56,6 +56,11 @@ public static partial class CandleExports
             CancellationToken.None), Json.IReadOnlyListIndicatorValues);
 
     [JSExport]
+    public static async Task<string> ChangeInterval(string id, string request) =>
+        Serialize(await Service.ChangeIntervalAsync(Guid.Parse(id), Deserialize(request, Json.IntervalRequest),
+            CancellationToken.None), Json.SessionDto);
+
+    [JSExport]
     public static string SetPatterns(string id, string options) =>
         Serialize(Service.SetPatterns(Guid.Parse(id), Deserialize(options, Json.ChartPatternOptions)),
             Json.IReadOnlyListChartPattern);

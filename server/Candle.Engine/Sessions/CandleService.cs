@@ -29,9 +29,12 @@ public sealed record SessionDto(
     AccountDto Account,
     bool Finished,
     int RemainingBars,
-    IReadOnlyList<ChartPattern>? Patterns);
+    IReadOnlyList<ChartPattern>? Patterns,
+    DateTimeOffset CurrentTime);
 
+/// <param name="Bars">The bars that changed: the current one if it was extended (same time), then the new ones.</param>
 /// <param name="Patterns">The figures at the new current bar, all of them; null when they are not shown.</param>
+/// <param name="CurrentTime">The last day revealed, inside the last bar when it is a week or a month.</param>
 public sealed record StepDto(
     IReadOnlyList<Bar> Bars,
     IReadOnlyList<IndicatorValues> Indicators,
@@ -39,7 +42,8 @@ public sealed record StepDto(
     AccountDto Account,
     bool Finished,
     int RemainingBars,
-    IReadOnlyList<ChartPattern>? Patterns);
+    IReadOnlyList<ChartPattern>? Patterns,
+    DateTimeOffset CurrentTime);
 
 public sealed record OrderRequest(Side Side, decimal Quantity, decimal? StopLoss, decimal? TakeProfit);
 
@@ -75,6 +79,18 @@ public sealed class CandleService(MarketDataService marketData, SessionService s
         CancellationToken ct) =>
         sessions.SetIndicatorsAsync(sessions.Get(id), indicators, ct);
 
+    /// <summary>
+    /// Shows the session in another unit at the same day, with that unit's indicators and figures; the account, the
+    /// trades and the replay carry on.
+    /// </summary>
+    public async Task<SessionDto> ChangeIntervalAsync(Guid id, IntervalRequest request, CancellationToken ct)
+    {
+        var session = sessions.Get(id);
+        await sessions.ChangeIntervalAsync(session, request, ct);
+        lock (session.Gate)
+            return ToDto(session);
+    }
+
     /// <summary>Shows or hides the chart patterns and returns those of the visible bars (none when hidden).</summary>
     public IReadOnlyList<ChartPattern> SetPatterns(Guid id, ChartPatternOptions options) =>
         WithSession(id, session =>
@@ -89,7 +105,7 @@ public sealed class CandleService(MarketDataService marketData, SessionService s
             var result = session.Step(count);
             return new StepDto(result.Bars, session.ComputeIndicators(result.Bars.Count), result.Events,
                 ToDto(session.Account, session.Current), result.Finished, session.RemainingBars,
-                session.DetectPatterns());
+                session.DetectPatterns(), session.Current.Time);
         });
 
     public AccountDto PlaceOrder(Guid id, OrderRequest order) =>
@@ -118,7 +134,7 @@ public sealed class CandleService(MarketDataService marketData, SessionService s
     private static SessionDto ToDto(ReplaySession session) => new(
         session.Id, session.Provider, session.Symbol, session.Interval, session.VisibleBars.ToList(),
         session.ComputeIndicators(), ToDto(session.Account, session.Current), session.IsFinished, session.RemainingBars,
-        session.DetectPatterns());
+        session.DetectPatterns(), session.Current.Time);
 
     private static AccountDto ToDto(TradingAccount account, Bar current) => new(
         account.InitialBalance, account.FeeRate, account.Balance, account.Equity(current.Close),

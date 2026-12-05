@@ -38,6 +38,7 @@ public sealed class CamelCaseEnumConverter<T>() : JsonStringEnumConverter<T>(Jso
 [JsonSerializable(typeof(IndicatorDefinition[]))]
 [JsonSerializable(typeof(IReadOnlyList<IndicatorValues>))]
 [JsonSerializable(typeof(ChartPatternOptions))]
+[JsonSerializable(typeof(IntervalRequest))]
 [JsonSerializable(typeof(IReadOnlyList<ChartPattern>))]
 [JsonSerializable(typeof(OrderRequest))]
 [JsonSerializable(typeof(StopsRequest))]
