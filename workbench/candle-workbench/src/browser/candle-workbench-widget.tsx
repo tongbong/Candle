@@ -5,7 +5,7 @@ import { StatefulWidget } from '@theia/core/lib/browser/shell/shell-layout-resto
 import { ThemeService } from '@theia/core/lib/browser/theming';
 import { Message } from '@theia/core/shared/@lumino/messaging';
 import { StorageService } from '@theia/core/lib/browser/storage-service';
-import { Account, Bar, CandleApi, ProviderInfo, Side, Trade, TradingEvent } from './candle-api';
+import { Account, Bar, CandleApi, ProviderInfo, Session, Side, Trade, TradingEvent } from './candle-api';
 import { CandleChart, DOWN_COLOR, formatBarTime, PriceLevel, pricePrecision, UP_COLOR } from './candle-chart.mjs';
 import { ChartTool, Drawing, DRAWING_COLORS } from './drawings.mjs';
 import { drawingsKey, DrawingStore } from './drawing-store';
@@ -50,6 +50,7 @@ const DEFAULT_SYMBOLS: Record<string, { symbol: string, name: string }> = {
     yahoo: { symbol: 'AAPL', name: 'Apple Inc.' }
 };
 
+/** The layout of each unit is saved under this key followed by the unit; alone, the layout of earlier versions. */
 const LAYOUT_STORAGE_KEY = 'candle.chart-layout';
 /** Color of the next drawings and magnet. */
 const DRAWING_OPTIONS_STORAGE_KEY = 'candle.drawing-options';
@@ -150,8 +151,12 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
     protected speedMs = SPEEDS[0].ms;
     protected error?: string;
 
-    /** Panes of the chart and their indicators, saved between launches. */
-    protected chartLayout: ChartLayout = DEFAULT_LAYOUT;
+    /** Template of each unit: panes of the chart and their indicators, saved between launches. */
+    protected layouts: Record<string, ChartLayout> = {};
+    /** Template of a unit not set up yet: the single layout of earlier versions, if any. */
+    protected defaultLayout: ChartLayout = DEFAULT_LAYOUT;
+    /** Last day revealed, inside the last bar when it is a week or a month. */
+    protected currentTime?: number;
     /** Copy of the pane being edited while its settings are open. */
     protected paneDraft?: PaneDraft;
     /** The start date field, which keeps its own value while it is typed. */
@@ -181,10 +186,18 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
         this.loadProviders();
         this.storage.getData<unknown>(LAYOUT_STORAGE_KEY).then(saved => {
             if (isChartLayout(saved)) {
-                this.chartLayout = saved;
+                this.defaultLayout = saved;
                 this.update();
             }
         });
+        for (const interval of Object.keys(INTERVAL_LABELS)) {
+            this.storage.getData<unknown>(`${LAYOUT_STORAGE_KEY}.${interval}`).then(saved => {
+                if (isChartLayout(saved)) {
+                    this.layouts[interval] = saved;
+                    this.update();
+                }
+            });
+        }
         this.storage.getData<{ color?: string, magnet?: boolean }>(DRAWING_OPTIONS_STORAGE_KEY).then(saved => {
             this.drawingColor = saved?.color && DRAWING_COLORS.includes(saved.color) ? saved.color : this.drawingColor;
             this.magnet = !!saved?.magnet;
@@ -278,8 +291,8 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
                 count: requireNumber(this.setup.count, 'Bougies'),
                 initialBalance: requireNumber(this.setup.initialBalance, 'Capital'),
                 feeRate: requireNumber(this.setup.feePercent, 'Frais') / 100,
-                indicators: toDefinitions(this.chartLayout, this.setup.provider, this.setup.symbol.trim()),
-                patterns: toPatternOptions(this.chartLayout)
+                indicators: toDefinitions(this.layoutFor(this.setup.interval), this.setup.provider, this.setup.symbol.trim()),
+                patterns: toPatternOptions(this.layoutFor(this.setup.interval))
             });
             if (previous) {
                 this.api.deleteSession(previous.id).catch(() => { /* already gone */ });
@@ -289,20 +302,65 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
                 name: this.setup.symbolName
             };
             this.events = [];
-            this.lastBar = session.bars.at(-1);
-            this.finished = session.finished;
-            this.remainingBars = session.remainingBars;
-            this.barTimes = session.bars.map(b => b.time);
-            const name = this.setup.symbolName;
-            this.chart?.setBars(session.bars, name ? `${name} (${session.symbol})` : session.symbol, session.interval);
+            this.showSession(session);
             this.chart?.setDrawings(await this.drawingStore.get(session.provider, session.symbol));
-            this.title.label = `${session.symbol} · ${INTERVAL_LABELS[session.interval] ?? session.interval}`;
-            this.title.caption = name ? `${name} (${session.symbol})` : session.symbol;
-            this.chart?.setLayout(this.chartLayout, session.indicators, this.barTimes, layoutLabels(this.chartLayout, session.provider, session.symbol));
-            this.chart?.setPatterns(session.patterns);
-            this.applyAccount(session.account);
             this.node.focus();
         });
+    }
+
+    /** Draws a session just loaded, or shown in another unit. */
+    protected showSession(session: Session): void {
+        this.session!.interval = session.interval;
+        this.lastBar = session.bars.at(-1);
+        this.currentTime = session.currentTime;
+        this.finished = session.finished;
+        this.remainingBars = session.remainingBars;
+        this.barTimes = session.bars.map(b => b.time);
+        const name = this.session!.name;
+        this.chart?.setBars(session.bars, name ? `${name} (${session.symbol})` : session.symbol, session.interval);
+        this.title.label = `${session.symbol} · ${INTERVAL_LABELS[session.interval] ?? session.interval}`;
+        this.title.caption = name ? `${name} (${session.symbol})` : session.symbol;
+        this.chart?.setLayout(this.chartLayout, session.indicators, this.barTimes, layoutLabels(this.chartLayout, session.provider, session.symbol));
+        this.chart?.setPatterns(session.patterns);
+        // Once the panes are rebuilt, which would otherwise lose the markers.
+        this.chart?.setEvents(this.events);
+        this.applyAccount(session.account);
+    }
+
+    /**
+     * Shows the chart in another unit, with that unit's template, at the same day: the replay, the account and the
+     * journal carry on. Without a session, only the unit of the next load changes.
+     */
+    protected async changeInterval(interval: string): Promise<void> {
+        this.setup.interval = interval;
+        const session = this.session;
+        if (!session || session.interval === interval) {
+            this.update();
+            return;
+        }
+        this.stopPlaying();
+        await this.run(async () => {
+            const layout = this.layoutFor(interval);
+            this.showSession(await this.api.changeInterval(session.id, {
+                interval,
+                indicators: toDefinitions(layout, session.provider, session.symbol),
+                patterns: toPatternOptions(layout)
+            }));
+            this.node.focus();
+        });
+        // The unit stays as it was if the change failed.
+        this.setup.interval = this.session?.interval ?? interval;
+        this.update();
+    }
+
+    /** Template of a unit. */
+    protected layoutFor(interval: string): ChartLayout {
+        return this.layouts[interval] ?? this.defaultLayout;
+    }
+
+    /** Template of the unit shown: the session's, else the one chosen for the next load. */
+    protected get chartLayout(): ChartLayout {
+        return this.layoutFor(this.session?.interval ?? this.setup.interval);
     }
 
     protected async step(count = 1): Promise<void> {
@@ -313,7 +371,9 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
         await this.run(async () => {
             const result = await this.api.step(session.id, count);
             const times = result.bars.map(b => b.time);
-            this.barTimes.push(...times);
+            // The first bar may be the last one shown, extended to the days revealed.
+            this.barTimes.push(...times.filter(time => time !== this.barTimes.at(-1)));
+            this.currentTime = result.currentTime;
             this.chart?.appendBars(result.bars);
             this.chart?.appendValues(result.indicators, times);
             this.chart?.setPatterns(result.patterns);
@@ -356,9 +416,10 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
                 this.chart?.setLayout(layout, values, this.barTimes, layoutLabels(layout, session.provider, session.symbol));
                 this.chart?.setPatterns(patterns);
             }
-            this.chartLayout = layout;
+            const interval = this.session?.interval ?? this.setup.interval;
+            this.layouts[interval] = layout;
             this.paneDraft = undefined;
-            await this.storage.setData(LAYOUT_STORAGE_KEY, layout);
+            await this.storage.setData(`${LAYOUT_STORAGE_KEY}.${interval}`, layout);
         });
     }
 
@@ -648,7 +709,8 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
                     }} />
             </Field>
             <Field label='Unité'>
-                <select className='theia-select' value={this.setup.interval} onChange={set('interval')}>
+                <select className='theia-select' value={this.setup.interval} disabled={this.busy}
+                    onChange={e => this.changeInterval(e.target.value)}>
                     {intervals.map(i => <option key={i} value={i}>{INTERVAL_LABELS[i] ?? i}</option>)}
                 </select>
             </Field>
@@ -708,7 +770,15 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
 
     protected renderReplayBar(): React.ReactNode {
         const disabled = !this.session || this.finished;
+        const provider = this.providers.find(p => p.name === (this.session?.provider ?? this.setup.provider));
+        const intervals = provider?.intervals ?? Object.keys(INTERVAL_LABELS);
+        const shown = this.session?.interval ?? this.setup.interval;
         return <div className='candle-replay-bar'>
+            <span className='candle-segmented' title='Unité du graphique, avec ses indicateurs : le replay continue à la même date'>
+                {intervals.map(interval => <button key={interval} disabled={this.busy}
+                    className={`theia-button secondary${shown === interval ? ' candle-active' : ''}`}
+                    onClick={() => this.changeInterval(interval)}>{INTERVAL_LABELS[interval] ?? interval}</button>)}
+            </span>
             <button className='theia-button candle-icon-button' disabled={disabled} onClick={() => this.togglePlay()}
                 title={this.playing ? 'Pause (Espace)' : 'Lecture (Espace)'}>
                 <i className={`codicon codicon-${this.playing ? 'debug-pause' : 'play'}`} />
@@ -737,7 +807,7 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
             </button>
             <span className='candle-spacer' />
             {this.session && this.lastBar && <span className='candle-muted'>
-                {this.session.name ? `${this.session.name} (${this.session.symbol})` : this.session.symbol} · {INTERVAL_LABELS[this.session.interval] ?? this.session.interval} · {this.formatTime(this.lastBar.time)} ·{' '}
+                {this.session.name ? `${this.session.name} (${this.session.symbol})` : this.session.symbol} · {formatBarTime(this.currentTime ?? this.lastBar.time)} ·{' '}
                 {this.finished ? 'Replay terminé' : `${this.remainingBars} bougies restantes`}
             </span>}
         </div>;
@@ -873,8 +943,9 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
         </div>;
     }
 
+    /** Trades are filled on days, which their date shows whatever the unit. */
     protected formatTime(unixSeconds: number): string {
-        return formatBarTime(unixSeconds, this.session?.interval);
+        return formatBarTime(unixSeconds);
     }
 
     protected formatPrice(price: number): string {

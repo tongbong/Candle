@@ -134,9 +134,12 @@ export interface Session {
     remainingBars: number;
     /** Null when the figures are not shown. */
     patterns: ChartPattern[] | null;
+    /** The last day revealed, inside the last bar when it is a week or a month. */
+    currentTime: number;
 }
 
 export interface StepResult {
+    /** The bars that changed: the last one shown if it was extended (same time), then the new ones. */
     bars: Bar[];
     /** Values for the newly revealed bars only. */
     indicators: IndicatorValues[];
@@ -146,6 +149,7 @@ export interface StepResult {
     remainingBars: number;
     /** All the figures at the new current bar, which may differ from the previous ones; null when not shown. */
     patterns: ChartPattern[] | null;
+    currentTime: number;
 }
 
 export interface ProviderInfo {
@@ -175,6 +179,13 @@ export interface CreateSessionRequest {
     patterns?: ChartPatternOptions;
 }
 
+/** Unit to show a session in, with that unit's indicators and figures. */
+export interface IntervalRequest {
+    interval: string;
+    indicators: IndicatorDefinition[];
+    patterns: ChartPatternOptions;
+}
+
 export interface OrderRequest {
     side: Side;
     quantity: number;
@@ -196,6 +207,11 @@ export interface CandleApi {
     deleteSession(id: string): Promise<void>;
     /** Replaces the session's indicators and returns their values for all visible bars. */
     setIndicators(id: string, indicators: IndicatorDefinition[]): Promise<IndicatorValues[]>;
+    /**
+     * Shows the session in another unit at the same day, with the indicators and figures given; the account, the trades
+     * and the replay carry on.
+     */
+    changeInterval(id: string, request: IntervalRequest): Promise<Session>;
     /** Shows or hides the chart patterns and returns those of the visible bars (none when hidden). */
     setPatterns(id: string, options: ChartPatternOptions): Promise<ChartPattern[]>;
     step(id: string, count?: number): Promise<StepResult>;

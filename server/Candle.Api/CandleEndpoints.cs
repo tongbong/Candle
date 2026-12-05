@@ -28,6 +28,9 @@ public static class CandleEndpoints
         api.MapPut("/sessions/{id:guid}/indicators", (Guid id, IndicatorDefinition[] indicators, CandleService candle, CancellationToken ct) =>
             candle.SetIndicatorsAsync(id, indicators, ct));
 
+        api.MapPut("/sessions/{id:guid}/interval", (Guid id, IntervalRequest request, CandleService candle, CancellationToken ct) =>
+            candle.ChangeIntervalAsync(id, request, ct));
+
         api.MapPut("/sessions/{id:guid}/patterns", (Guid id, ChartPatternOptions options, CandleService candle) =>
             candle.SetPatterns(id, options));
 

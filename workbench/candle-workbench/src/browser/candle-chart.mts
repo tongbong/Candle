@@ -186,10 +186,15 @@ export class CandleChart implements Disposable {
         this.chart.timeScale().setVisibleLogicalRange({ from: bars.length - INITIAL_VISIBLE_BARS, to: bars.length - 1 + RIGHT_OFFSET });
     }
 
+    /** Adds bars after the last one, or replaces the last one when a bar has its time (a week or month extended). */
     appendBars(bars: Bar[]): void {
         for (const bar of bars) {
-            this.barIndex.set(bar.time, this.bars.length);
-            this.bars.push(bar);
+            if (bar.time === this.bars.at(-1)?.time) {
+                this.bars[this.bars.length - 1] = bar;
+            } else {
+                this.barIndex.set(bar.time, this.bars.length);
+                this.bars.push(bar);
+            }
             this.candles.update(toCandle(bar));
             this.volume.update(toVolume(bar));
         }
@@ -270,8 +275,16 @@ export class CandleChart implements Disposable {
         this.updateLegends();
     }
 
+    /** Trades are filled on days: each marker goes on the bar, maybe a week or a month, that holds its day. */
     setEvents(events: TradingEvent[]): void {
-        this.markers.setMarkers(events.map(toMarker));
+        this.markers.setMarkers(events.map(event => toMarker(event, this.barTimeOf(event.time))));
+    }
+
+    /** Time of the last bar opened at or before a time. */
+    protected barTimeOf(time: number): number {
+        const logical = this.timeToLogical(time);
+        const index = logical === undefined ? undefined : Math.max(0, Math.min(this.bars.length - 1, Math.floor(logical + 1e-9)));
+        return index === undefined ? time : this.bars[index].time;
     }
 
     /** Replaces the trade lines (entry, stop, target). */
@@ -1064,8 +1077,8 @@ function toVolume(bar: Bar) {
     };
 }
 
-function toMarker(event: TradingEvent): SeriesMarker<Time> {
-    const time = event.time as UTCTimestamp;
+function toMarker(event: TradingEvent, barTime: number): SeriesMarker<Time> {
+    const time = barTime as UTCTimestamp;
     if (event.kind === 'opened') {
         return event.side === 'long'
             ? { time, position: 'belowBar', shape: 'arrowUp', color: UP_COLOR, text: 'Achat' }

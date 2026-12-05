@@ -24,10 +24,12 @@ série est en mémoire dans la page.
 
 ## Règles de simulation
 
-- Un ordre au marché est exécuté à l'**ouverture de la bougie suivante**, de même pour une clôture manuelle.
-- Stop et objectif sont testés sur le plus haut / plus bas de chaque bougie. Si la bougie ouvre au-delà
+- Le replay avance **jour par jour**, quelle que soit l'unité affichée : une semaine ou un mois se construit avec
+  les jours révélés.
+- Un ordre au marché est exécuté à l'**ouverture du jour suivant**, de même pour une clôture manuelle.
+- Stop et objectif sont testés sur le plus haut / plus bas de chaque jour. Si la bougie ouvre au-delà
   du niveau (gap), l'exécution se fait au prix d'ouverture.
-- Si une même bougie touche le stop **et** l'objectif, le stop l'emporte (hypothèse pessimiste).
+- Si un même jour touche le stop **et** l'objectif, le stop l'emporte (hypothèse pessimiste).
 - Une seule position à la fois. Les frais (0,1 % par défaut) s'appliquent à l'entrée et à la sortie.
 - En fin de données, la position est clôturée au dernier cours.
 
@@ -88,6 +90,18 @@ npx wrangler deploy
    Le panneau affiche le risque, le gain potentiel et le ratio R/R avant de cliquer **Acheter** ou **Vendre**.
 5. Le journal liste les trades avec les statistiques (taux de réussite, gain/perte moyens, profit factor).
 
+### Changer d'unité en cours de replay
+
+Les boutons **Jour | Semaine | Mois** sous le graphique (ou la liste « Unité ») changent l'unité en un clic. Le
+replay continue à la même date, avec le même compte, la même position et le même journal. La semaine ou le mois en
+cours s'affiche tel qu'il est à ce jour : au mercredi, la bougie de la semaine va du lundi au mercredi. **→** termine
+alors la bougie en cours, puis avance d'une bougie entière.
+
+Chaque unité a son **template** : les panneaux, les indicateurs et les figures chartistes réglés avec ⚙ et
+**+ Panneau…** sont enregistrés pour l'unité affichée, et réappliqués quand on y revient. Une unité jamais réglée
+part du réglage commun des versions précédentes, ou du réglage par défaut. Les tracés restent communs à toutes les
+unités.
+
 Chaque graphique est un onglet : **Ctrl+T**, le **+** de la barre d'onglets ou *File > New > Nouveau graphique*
 en ouvre un autre, avec son propre symbole, son replay et son compte. Les onglets se rouvrent au redémarrage
 avec leurs réglages (symbole, unité, date…), à recharger. Les tracés d'un symbole sont partagés par ses onglets.
@@ -102,8 +116,8 @@ Comme sur ProRealTime, chaque panneau a sa légende en haut à gauche avec un bo
   (ex. MM 9 du RSI, EMA du MACD), ou supprimer le panneau.
 
 Chaque ligne se règle en couleur, épaisseur et style (plein, tirets, pointillés…). **+ Panneau…** dans la barre
-du haut ajoute un RSI, un MACD ou une force relative. La configuration est sauvegardée et retrouvée au lancement
-suivant.
+du haut ajoute un RSI, un MACD ou une force relative. La configuration est sauvegardée pour l'unité affichée (voir
+« Changer d'unité en cours de replay ») et retrouvée au lancement suivant.
 
 La légende de chaque panneau affiche les valeurs de la bougie sous la souris, et celles de la dernière bougie
 sinon. Une infobulle suit le curseur avec la date, l'ouverture, le plus haut, le plus bas, la clôture, la
@@ -139,7 +153,8 @@ Les unités disponibles sont le jour, la semaine et le mois.
 Les cours Yahoo sont ajustés des divisions d'actions et des dividendes, comme sur ProRealTime (à quelques
 dixièmes de % près) : Apple cotait ~109 $ début 2015, soit ~27 $ après la division par 4 de 2020, un peu moins
 une fois les dividendes déduits. Les volumes ne sont pas ajustés. Les semaines vont du lundi au vendredi et
-portent la date de leur premier jour, de même que les mois (calendaires) ; l'historique s'arrête à la dernière bougie terminée avant le départ.
+portent la date de leur premier jour, de même que les mois (calendaires) ; l'historique s'arrête au dernier jour avant le
+départ, la semaine ou le mois du départ s'affichant jusqu'à ce jour.
 
 ## Figures chartistes
 
@@ -187,7 +202,8 @@ soient l'unité et la date de départ.
 | GET | `/api/providers` | Sources et unités de temps disponibles |
 | GET | `/api/providers/{name}/symbols?q=` | Recherche de symboles par nom ou ticker |
 | POST | `/api/sessions` | Crée une session (`provider`, `symbol`, `interval`, `start`, `warmup` (facultatif : tout l'historique par défaut), `count`, `initialBalance`, `feeRate`, et facultatifs `indicators`, `patterns`) |
-| POST | `/api/sessions/{id}/step?count=n` | Révèle n bougies, renvoie les exécutions, les nouvelles valeurs d'indicateurs et l'état du compte |
+| POST | `/api/sessions/{id}/step?count=n` | Révèle les jours jusqu'à la fin de la n-ième bougie à venir. Renvoie les bougies modifiées (la bougie en cours si elle s'est prolongée, à la même date, puis les nouvelles), les exécutions, les nouvelles valeurs d'indicateurs, l'état du compte et le jour atteint (`currentTime`) |
+| PUT | `/api/sessions/{id}/interval` | Affiche la session dans une autre unité au même jour (`interval`, `indicators`, `patterns`) et renvoie la session ; le compte et le replay continuent |
 | PUT | `/api/sessions/{id}/indicators` | Remplace les indicateurs (`id`, `type`, `parameters`, `benchmark`, `benchmarkProvider`, `sourceId`, `sourceLine` pour une moyenne d'un autre indicateur placé avant, ou `sourceLine: "volume"` pour une moyenne du volume) et renvoie leurs valeurs |
 | PUT | `/api/sessions/{id}/patterns` | Affiche ou masque les figures chartistes (`enabled`, `allPatterns`) et renvoie celles des bougies révélées ; les réponses de session et de `step` les contiennent ensuite dans `patterns` (`null` si masquées) |
 | POST | `/api/sessions/{id}/orders` | Ordre au marché (`side`, `quantity`, `stopLoss`, `takeProfit`) |
