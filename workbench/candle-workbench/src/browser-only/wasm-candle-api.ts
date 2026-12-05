@@ -1,6 +1,6 @@
 import { injectable } from '@theia/core/shared/inversify';
 import {
-    Account, CandleApi, CandleApiError, CreateSessionRequest, IndicatorDefinition, IndicatorValues, OrderRequest,
+    Account, CandleApi, CandleApiError, ChartPattern, ChartPatternOptions, CreateSessionRequest, IndicatorDefinition, IndicatorValues, OrderRequest,
     ProviderInfo, Session, StepResult, SymbolInfo
 } from '../browser/candle-api';
 
@@ -22,6 +22,7 @@ interface CandleExports {
     CreateSession(request: string): Promise<string>;
     DeleteSession(id: string): void;
     SetIndicators(id: string, indicators: string): Promise<string>;
+    SetPatterns(id: string, options: string): string;
     Step(id: string, count: number): string;
     PlaceOrder(id: string, order: string): string;
     CancelPendingOrder(id: string): string;
@@ -56,6 +57,10 @@ export class WasmCandleApi implements CandleApi {
 
     setIndicators(id: string, indicators: IndicatorDefinition[]): Promise<IndicatorValues[]> {
         return this.call(e => e.SetIndicators(id, JSON.stringify(indicators)));
+    }
+
+    setPatterns(id: string, options: ChartPatternOptions): Promise<ChartPattern[]> {
+        return this.call(e => e.SetPatterns(id, JSON.stringify(options)));
     }
 
     step(id: string, count = 1): Promise<StepResult> {

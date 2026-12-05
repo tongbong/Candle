@@ -28,6 +28,9 @@ public static class CandleEndpoints
         api.MapPut("/sessions/{id:guid}/indicators", (Guid id, IndicatorDefinition[] indicators, CandleService candle, CancellationToken ct) =>
             candle.SetIndicatorsAsync(id, indicators, ct));
 
+        api.MapPut("/sessions/{id:guid}/patterns", (Guid id, ChartPatternOptions options, CandleService candle) =>
+            candle.SetPatterns(id, options));
+
         api.MapPost("/sessions/{id:guid}/orders", (Guid id, OrderRequest order, CandleService candle) => candle.PlaceOrder(id, order));
 
         api.MapDelete("/sessions/{id:guid}/orders/pending", (Guid id, CandleService candle) => candle.CancelPendingOrder(id));

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Candle.Engine.MarketData;
 using Candle.Core.Indicators;
 using Candle.Core.Market;
+using Candle.Core.Patterns;
 using Candle.Core.Replay;
 using Candle.Core.Trading;
 
@@ -16,7 +17,18 @@ public sealed record CreateSessionRequest(
     int Count = 1000,
     decimal InitialBalance = 10_000m,
     decimal FeeRate = 0.001m,
-    IReadOnlyList<IndicatorDefinition>? Indicators = null);
+    IReadOnlyList<IndicatorDefinition>? Indicators = null,
+    ChartPatternOptions? Patterns = null);
+
+/// <summary>
+/// Whether the chart patterns are shown, with the settings calibrated for the session's unit.
+/// </summary>
+/// <param name="AllPatterns">Every figure of the history, or only the best one forming or broken recently.</param>
+public sealed record ChartPatternOptions(bool Enabled, bool AllPatterns = true)
+{
+    public ChartPatternSettings? SettingsFor(string interval) =>
+        Enabled ? ChartPatternSettings.For(interval) with { AllPatterns = AllPatterns } : null;
+}
 
 public sealed class SessionService(MarketDataService marketData)
 {
@@ -63,6 +75,8 @@ public sealed class SessionService(MarketDataService marketData)
             [.. history, .. future], history.Count - 1, new TradingAccount(request.InitialBalance, request.FeeRate));
         if (request.Indicators is { Count: > 0 } indicators)
             await SetIndicatorsAsync(session, indicators, ct);
+        if (request.Patterns is { } patterns)
+            session.SetPatterns(patterns.SettingsFor(session.Interval));
         _sessions[session.Id] = session;
         return session;
     }

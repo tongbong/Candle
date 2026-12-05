@@ -56,6 +56,11 @@ public static partial class CandleExports
             CancellationToken.None), Json.IReadOnlyListIndicatorValues);
 
     [JSExport]
+    public static string SetPatterns(string id, string options) =>
+        Serialize(Service.SetPatterns(Guid.Parse(id), Deserialize(options, Json.ChartPatternOptions)),
+            Json.IReadOnlyListChartPattern);
+
+    [JSExport]
     public static string Step(string id, int count) => Serialize(Service.Step(Guid.Parse(id), count), Json.StepDto);
 
     [JSExport]

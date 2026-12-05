@@ -141,6 +141,27 @@ dixièmes de % près) : Apple cotait ~109 $ début 2015, soit ~27 $ après la di
 une fois les dividendes déduits. Les volumes ne sont pas ajustés. Les semaines vont du lundi au vendredi et
 portent la date de leur premier jour ; l'historique s'arrête à la dernière bougie terminée avant le départ.
 
+## Figures chartistes
+
+Dans le ⚙ du graphique des cours, « Ajouter… > Figures chartistes » recherche les figures du script ProRealTime
+`figures_chartisme` : une oblique descendante qui relie au moins 3 sommets, et son support s'il touche au moins
+3 creux. La forme vient des pentes des deux droites : rectangle, triangle ascendant, descendant ou symétrique,
+canal descendant, biseau descendant, élargissement, ou oblique seule.
+
+Sur le graphique :
+
+- l'oblique des sommets et le support, avec leurs points de contact et la zone entre eux ;
+- une figure **en formation** (pas encore cassée) a son oblique prolongée en pointillés jusqu'au bord droit :
+  c'est là que le cours la casserait ;
+- la cassure (▲ vert, première clôture au-dessus de l'oblique), puis l'oblique prolongée en tirets, sur laquelle
+  sont guettés les pullbacks (cercles jaunes, retour vers l'oblique après s'en être éloigné) et l'échec (✕ rouge,
+  clôture repassée sous l'oblique).
+
+« Tout l'historique » montre toutes les figures ; décoché, seulement la meilleure en formation ou cassée
+récemment. Les réglages sont ceux calibrés pour l'unité (jour ou semaine). Le moteur cherche les figures à chaque
+bougie, **sur les seules bougies révélées** : une figure peut apparaître après coup, quand un nouveau sommet
+confirme l'oblique, mais jamais grâce au futur. La légende du graphique indique le nombre de figures trouvées.
+
 ## Tracés
 
 Les outils sous le graphique marchent dans tous les panneaux et restent actifs jusqu'à un clic droit ou Échap :
@@ -165,9 +186,10 @@ soient l'unité et la date de départ.
 |---|---|---|
 | GET | `/api/providers` | Sources et unités de temps disponibles |
 | GET | `/api/providers/{name}/symbols?q=` | Recherche de symboles par nom ou ticker |
-| POST | `/api/sessions` | Crée une session (`provider`, `symbol`, `interval`, `start`, `warmup` (facultatif : tout l'historique par défaut), `count`, `initialBalance`, `feeRate`) |
+| POST | `/api/sessions` | Crée une session (`provider`, `symbol`, `interval`, `start`, `warmup` (facultatif : tout l'historique par défaut), `count`, `initialBalance`, `feeRate`, et facultatifs `indicators`, `patterns`) |
 | POST | `/api/sessions/{id}/step?count=n` | Révèle n bougies, renvoie les exécutions, les nouvelles valeurs d'indicateurs et l'état du compte |
 | PUT | `/api/sessions/{id}/indicators` | Remplace les indicateurs (`id`, `type`, `parameters`, `benchmark`, `benchmarkProvider`, `sourceId`, `sourceLine` pour une moyenne d'un autre indicateur placé avant, ou `sourceLine: "volume"` pour une moyenne du volume) et renvoie leurs valeurs |
+| PUT | `/api/sessions/{id}/patterns` | Affiche ou masque les figures chartistes (`enabled`, `allPatterns`) et renvoie celles des bougies révélées ; les réponses de session et de `step` les contiennent ensuite dans `patterns` (`null` si masquées) |
 | POST | `/api/sessions/{id}/orders` | Ordre au marché (`side`, `quantity`, `stopLoss`, `takeProfit`) |
 | PUT | `/api/sessions/{id}/stops` | Modifie stop / objectif |
 | POST | `/api/sessions/{id}/close` | Clôture la position à l'ouverture suivante |

@@ -38,7 +38,9 @@ export function PaneSettings(props: PaneSettingsProps): React.ReactElement {
 
     const addOptions: { value: string, label: string }[] = isPrice
         ? [
-            ...PRICE_ITEM_TYPES.map(type => ({ value: type, label: kindOf(type).label })),
+            // One set of chart patterns is enough.
+            ...PRICE_ITEM_TYPES.filter(type => type !== 'patterns' || !pane.items.some(i => i.type === 'patterns'))
+                .map(type => ({ value: type, label: kindOf(type).label })),
             { value: 'sma:volume', label: 'MM du volume' },
             { value: 'ema:volume', label: 'EMA du volume' }
         ]
@@ -119,12 +121,19 @@ function ItemEditor(props: ItemEditorProps): React.ReactElement {
             <span className='candle-indicator-name'>
                 {props.label ?? kind.label}
             </span>
-            {kind.params.map(param => <label key={param.name} className='candle-indicator-param'>
-                <span>{param.label}</span>
-                <input className='theia-input candle-number' type='number' step={param.step ?? 1}
-                    value={item.params[param.name] ?? param.default}
-                    onChange={e => { item.params[param.name] = Number(e.target.value); onChange(); }} />
-            </label>)}
+            {kind.params.map(param => param.checkbox
+                ? <label key={param.name} className='candle-indicator-param candle-indicator-check' title={item.type === 'patterns'
+                    ? 'Toutes les figures de l\'historique, ou seulement la meilleure en formation ou cassée récemment' : undefined}>
+                    <input type='checkbox' checked={(item.params[param.name] ?? param.default) !== 0}
+                        onChange={e => { item.params[param.name] = e.target.checked ? 1 : 0; onChange(); }} />
+                    <span>{param.label}</span>
+                </label>
+                : <label key={param.name} className='candle-indicator-param'>
+                    <span>{param.label}</span>
+                    <input className='theia-input candle-number' type='number' step={param.step ?? 1}
+                        value={item.params[param.name] ?? param.default}
+                        onChange={e => { item.params[param.name] = Number(e.target.value); onChange(); }} />
+                </label>)}
             {item.type === 'relativeStrength' && <>
                 <label className='candle-indicator-param'>
                     <span>Source</span>
