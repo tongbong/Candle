@@ -69,7 +69,7 @@ seule la source Binance fonctionne.
 
 Le relais est un worker Cloudflare (`worker/`), déployé sur https://candle.francois-tanguy.workers.dev/.
 Il ne relaie que la recherche et l'historique de Yahoo, ajoute les en-têtes CORS pour les origines de
-`ALLOWED_ORIGINS` et garde les réponses une heure en cache. Pour le redéployer :
+`ALLOWED_ORIGINS` et pour `http://localhost` ou `http://127.0.0.1` sur n'importe quel port (tests en local), et garde les réponses une heure en cache. Pour le redéployer :
 
 ```sh
 cd worker
