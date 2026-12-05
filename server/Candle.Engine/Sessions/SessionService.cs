@@ -30,10 +30,12 @@ public sealed record IntervalRequest(
 /// Whether the chart patterns are shown, with the settings calibrated for the session's unit.
 /// </summary>
 /// <param name="AllPatterns">Every figure of the history, or only the best one forming or broken recently.</param>
-public sealed record ChartPatternOptions(bool Enabled, bool AllPatterns = true)
+/// <param name="Interval">Unit the figures are looked for in, when not the one shown.</param>
+public sealed record ChartPatternOptions(bool Enabled, bool AllPatterns = true, string? Interval = null)
 {
-    public ChartPatternSettings? SettingsFor(string interval) =>
-        Enabled ? ChartPatternSettings.For(interval) with { AllPatterns = AllPatterns } : null;
+    /// <summary>The settings calibrated for the unit of the figures: theirs, else <paramref name="shown"/>.</summary>
+    public ChartPatternSettings? SettingsFor(string shown) =>
+        Enabled ? ChartPatternSettings.For(Interval ?? shown) with { AllPatterns = AllPatterns } : null;
 }
 
 public sealed class SessionService(MarketDataService marketData)
@@ -83,7 +85,7 @@ public sealed class SessionService(MarketDataService marketData)
         if (request.Indicators is { Count: > 0 } indicators)
             await SetIndicatorsAsync(session, indicators, ct);
         if (request.Patterns is { } patterns)
-            session.SetPatterns(patterns.SettingsFor(session.Interval));
+            session.SetPatterns(patterns.SettingsFor(session.Interval), patterns.Interval);
         _sessions[session.Id] = session;
         return session;
     }
@@ -113,11 +115,13 @@ public sealed class SessionService(MarketDataService marketData)
         var (definitions, benchmarks) = await PrepareIndicatorsAsync(session, request.Indicators ?? session.Indicators, ct);
         lock (session.Gate)
         {
-            var patterns = request.Patterns?.SettingsFor(request.Interval)
-                ?? (session.PatternSettings is { } current
-                    ? ChartPatternSettings.For(request.Interval) with { AllPatterns = current.AllPatterns }
-                    : null);
-            session.ChangeInterval(request.Interval, definitions, benchmarks, patterns);
+            var (patterns, patternInterval) = request.Patterns is { } options
+                ? (options.SettingsFor(request.Interval), options.Interval)
+                : session.PatternSettings is { } current && session.PatternInterval is null
+                    // Figures in the unit shown: calibrated for the new one.
+                    ? (ChartPatternSettings.For(request.Interval) with { AllPatterns = current.AllPatterns }, null)
+                    : (session.PatternSettings, session.PatternInterval);
+            session.ChangeInterval(request.Interval, definitions, benchmarks, patterns, patternInterval);
         }
     }
 

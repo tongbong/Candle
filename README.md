@@ -102,6 +102,15 @@ Chaque unité a son **template** : les panneaux, les indicateurs et les figures 
 part du réglage commun des versions précédentes, ou du réglage par défaut. Les tracés restent communs à toutes les
 unités.
 
+### Indicateurs d'une unité supérieure
+
+Dans ⚙, la liste **Unité** d'un indicateur ou des figures chartistes propose les unités plus longues que celle du
+graphique : une MM 30 en mois ou les figures mensuelles sur un graphique en semaines, une MM en semaines sur un
+graphique en jours. Chaque bougie prend la valeur de sa semaine ou de son mois, d'où une ligne en escalier. Le mois en
+cours est calculé avec les seuls jours révélés : sa marche bouge avec le replay jusqu'à la fin du mois. Une moyenne
+d'un indicateur est dans l'unité de cet indicateur (MM 9 d'un RSI mensuel). Les unités plus courtes ne sont pas
+proposées : une valeur par jour n'a pas de sens sur une bougie de semaine.
+
 Chaque graphique est un onglet : **Ctrl+T**, le **+** de la barre d'onglets ou *File > New > Nouveau graphique*
 en ouvre un autre, avec son propre symbole, son replay et son compte. Les onglets se rouvrent au redémarrage
 avec leurs réglages (symbole, unité, date…), à recharger. Les tracés d'un symbole sont partagés par ses onglets.
@@ -204,8 +213,8 @@ soient l'unité et la date de départ.
 | POST | `/api/sessions` | Crée une session (`provider`, `symbol`, `interval`, `start`, `warmup` (facultatif : tout l'historique par défaut), `count`, `initialBalance`, `feeRate`, et facultatifs `indicators`, `patterns`) |
 | POST | `/api/sessions/{id}/step?count=n` | Révèle les jours jusqu'à la fin de la n-ième bougie à venir. Renvoie les bougies modifiées (la bougie en cours si elle s'est prolongée, à la même date, puis les nouvelles), les exécutions, les nouvelles valeurs d'indicateurs, l'état du compte et le jour atteint (`currentTime`) |
 | PUT | `/api/sessions/{id}/interval` | Affiche la session dans une autre unité au même jour (`interval`, `indicators`, `patterns`) et renvoie la session ; le compte et le replay continuent |
-| PUT | `/api/sessions/{id}/indicators` | Remplace les indicateurs (`id`, `type`, `parameters`, `benchmark`, `benchmarkProvider`, `sourceId`, `sourceLine` pour une moyenne d'un autre indicateur placé avant, ou `sourceLine: "volume"` pour une moyenne du volume) et renvoie leurs valeurs |
-| PUT | `/api/sessions/{id}/patterns` | Affiche ou masque les figures chartistes (`enabled`, `allPatterns`) et renvoie celles des bougies révélées ; les réponses de session et de `step` les contiennent ensuite dans `patterns` (`null` si masquées) |
+| PUT | `/api/sessions/{id}/indicators` | Remplace les indicateurs (`id`, `type`, `parameters`, `benchmark`, `benchmarkProvider`, `sourceId`, `sourceLine` pour une moyenne d'un autre indicateur placé avant, ou `sourceLine: "volume"` pour une moyenne du volume, `interval` pour calculer dans une autre unité) et renvoie leurs valeurs, à partir de la bougie `start` |
+| PUT | `/api/sessions/{id}/patterns` | Affiche ou masque les figures chartistes (`enabled`, `allPatterns`, `interval` pour les chercher dans une autre unité) et renvoie celles des bougies révélées ; les réponses de session et de `step` les contiennent ensuite dans `patterns` (`null` si masquées) |
 | POST | `/api/sessions/{id}/orders` | Ordre au marché (`side`, `quantity`, `stopLoss`, `takeProfit`) |
 | PUT | `/api/sessions/{id}/stops` | Modifie stop / objectif |
 | POST | `/api/sessions/{id}/close` | Clôture la position à l'ouverture suivante |

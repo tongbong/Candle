@@ -1,8 +1,8 @@
 import * as React from '@theia/core/shared/react';
 import { SymbolInfo } from './candle-api';
 import {
-    ItemType, kindOf, LayoutItem, LINE_DASHES, LineDash, LineDef, lineStyle, longestPeriod, newItem, PaneLayout,
-    PRICE_ITEM_TYPES, resolveBenchmark
+    hasOwnUnit, higherUnits, ItemType, kindOf, LayoutItem, LINE_DASHES, LineDash, LineDef, lineStyle, longestPeriod, newItem,
+    PaneLayout, PRICE_ITEM_TYPES, resolveBenchmark, unitLabel
 } from './indicators';
 import { SymbolSearch } from './symbol-search';
 
@@ -20,6 +20,8 @@ export interface PaneSettingsProps {
     /** Provider and symbol of the loaded session, used to resolve the automatic benchmark. */
     provider: string;
     symbol: string;
+    /** Unit of the chart: an indicator may be computed in a longer one. */
+    interval: string;
     warmup: number;
     /** Starting value of a new horizontal line, usually the last value of the pane. */
     defaultLevel: number;
@@ -134,6 +136,15 @@ function ItemEditor(props: ItemEditorProps): React.ReactElement {
                         value={item.params[param.name] ?? param.default}
                         onChange={e => { item.params[param.name] = Number(e.target.value); onChange(); }} />
                 </label>)}
+            {hasOwnUnit(item) && higherUnits(props.interval).length > 0 && <label className='candle-indicator-param'
+                title='Unité de calcul : sur un graphique en semaines, une MM en mois donne à chaque semaine la valeur de son mois'>
+                <span>Unité</span>
+                <select className='theia-select' value={item.interval ?? ''}
+                    onChange={e => { item.interval = e.target.value || undefined; onChange(); }}>
+                    <option value=''>{unitLabel(props.interval)} (graphique)</option>
+                    {higherUnits(props.interval).map(unit => <option key={unit} value={unit}>{unitLabel(unit)}</option>)}
+                </select>
+            </label>}
             {item.type === 'relativeStrength' && <>
                 <label className='candle-indicator-param'>
                     <span>Source</span>

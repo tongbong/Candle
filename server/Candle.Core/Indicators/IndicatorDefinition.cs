@@ -21,7 +21,8 @@ public sealed record IndicatorDefinition(
     string? Benchmark = null,
     string? BenchmarkProvider = null,
     string? SourceId = null,
-    string? SourceLine = null)
+    string? SourceLine = null,
+    string? Interval = null)
 {
     public const string VolumeSource = "volume";
 
@@ -41,4 +42,5 @@ public sealed record IndicatorDefinition(
 }
 
 /// <summary>Values of each line of an indicator (e.g. upper / middle / lower), aligned with the bars.</summary>
-public sealed record IndicatorValues(string Id, IReadOnlyDictionary<string, decimal?[]> Lines);
+/// <param name="Start">Index, among the bars shown, of the bar the first values belong to.</param>
+public sealed record IndicatorValues(string Id, IReadOnlyDictionary<string, decimal?[]> Lines, int Start = 0);

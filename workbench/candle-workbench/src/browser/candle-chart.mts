@@ -1,13 +1,14 @@
 import {
     CandlestickSeries, createChart, createSeriesMarkers, HistogramSeries, IChartApi, IPriceLine, ISeriesApi,
-    ISeriesMarkersPluginApi, LineSeries, LineStyle as ChartLineStyle, LineWidth, Logical, MouseEventParams, PriceFormat, SeriesMarker,
+    ISeriesMarkersPluginApi, LineSeries, LineStyle as ChartLineStyle, LineType, LineWidth, Logical, MouseEventParams, PriceFormat, SeriesMarker,
     SeriesType, TickMarkType, Time, UTCTimestamp
 } from 'lightweight-charts';
 import { Disposable } from '@theia/core/lib/common/disposable';
 import { Bar, ChartPattern, IndicatorValues, TradingEvent } from './candle-api.js';
 import { ChartTool, Drawing, DRAWING_COLORS, DrawingPoint, DrawingsPrimitive, Measure, newDrawing, TWO_POINT_KINDS } from './drawings.mjs';
 import {
-    ChartLayout, kindOf, LayoutItem, LineDash, LineDef, lineStyle, LineStyle, NON_INDICATOR_TYPES, PaneLayout, patternsItem
+    ChartLayout, itemUnit, kindOf, LayoutItem, LineDash, LineDef, lineStyle, LineStyle, NON_INDICATOR_TYPES, PaneLayout,
+    patternsItem
 } from './indicators.js';
 import { PatternsPrimitive, PatternStyle } from './patterns.mjs';
 
@@ -114,6 +115,8 @@ export class CandleChart implements Disposable {
     protected barIndex = new Map<number, number>();
     /** Latest value of every indicator series, shown when the mouse is not over the chart. */
     protected lastValues = new Map<ISeriesApi<SeriesType>, number | undefined>();
+    /** Points of every indicator series, one per bar shown, kept to rewrite the values of a period under way. */
+    protected points = new Map<ISeriesApi<SeriesType>, ReturnType<typeof toPoint>[]>();
 
     protected drawings: Drawing[] = [];
     protected selectedDrawingId?: string;
@@ -204,7 +207,8 @@ export class CandleChart implements Disposable {
     /**
      * Rebuilds every pane from the layout: indicator series styled line by line, horizontal
      * lines, and a legend with a settings button for each pane.
-     * @param values computed by the server, aligned with `times`
+     * @param values computed by the server, from the bar `start` of `times`
+     * @param times of the bars shown
      * @param labels display name of each item, by id
      */
     setLayout(layout: ChartLayout, values: IndicatorValues[], times: number[], labels: Record<string, string>): void {
@@ -218,7 +222,7 @@ export class CandleChart implements Disposable {
             }
             const index = layoutIndex === 0 ? 0 : ++chartIndex;
             const items = pane.items.filter(i => !NON_INDICATOR_TYPES.includes(i.type)).map(item => this.renderItem(item, index, labels[item.id] ?? '',
-                pane.items.find(i => i.id === item.source?.id)?.type === 'macd'));
+                pane.items.find(i => i.id === item.source?.id)?.type === 'macd', !!itemUnit(item, layout)));
             const anchor = index === 0 ? this.candles : Object.values(items[0]?.series ?? {})[0];
             let drawings: DrawingsPrimitive | undefined;
             if (anchor) {
@@ -239,27 +243,35 @@ export class CandleChart implements Disposable {
         this.patterns.setPatterns(this.patternList, this.patternStyle);
         this.chart.panes().forEach((p, index) => p.setStretchFactor(index === 0 ? MAIN_PANE_STRETCH : 1));
 
-        for (const value of values) {
-            const rendered = this.findItem(value.id);
-            for (const [lineName, series] of Object.entries(rendered?.series ?? {})) {
-                const def = kindOf(rendered!.item.type).lines.find(l => l.name === lineName)!;
-                const points = (value.lines[lineName] ?? []).map((v, i) => toPoint(def, lineStyle(rendered!.item, def), times[i], v));
-                series.setData(points);
-                this.lastValues.set(series, value.lines[lineName]?.at(-1) ?? undefined);
-            }
-        }
-        this.updateLegends();
+        this.points.clear();
+        this.appendValues(values, times);
         requestAnimationFrame(() => this.positionLegends());
     }
 
-    /** Extends the indicators with the values of newly revealed bars. */
+    /**
+     * Sets the values from the bar `start` of each: those of newly revealed bars, and for an indicator of a higher unit
+     * those of the bars of its period under way, which all show its latest value.
+     * @param times of the bars shown
+     */
     appendValues(values: IndicatorValues[], times: number[]): void {
         for (const value of values) {
             const rendered = this.findItem(value.id);
             for (const [lineName, series] of Object.entries(rendered?.series ?? {})) {
                 const def = kindOf(rendered!.item.type).lines.find(l => l.name === lineName)!;
+                const style = lineStyle(rendered!.item, def);
                 const lineValues = value.lines[lineName] ?? [];
-                lineValues.forEach((v, i) => series.update(toPoint(def, lineStyle(rendered!.item, def), times[i], v)));
+                const points = this.points.get(series) ?? [];
+                const fresh = lineValues.map((v, i) => toPoint(def, style, times[value.start + i], v));
+                // The chart only updates its last point: earlier ones mean setting the whole line again.
+                const rewrite = value.start < points.length - 1;
+                points.length = Math.min(points.length, value.start);
+                points.push(...fresh);
+                this.points.set(series, points);
+                if (rewrite || points.length === fresh.length) {
+                    series.setData(points);
+                } else {
+                    fresh.forEach(point => series.update(point));
+                }
                 if (lineValues.length) {
                     this.lastValues.set(series, lineValues.at(-1) ?? undefined);
                 }
@@ -733,8 +745,11 @@ export class CandleChart implements Disposable {
 
     // ---- Series ---------------------------------------------------------------------------------
 
-    /** @param onPriceUnits whether the item averages a line expressed in price units (MACD) */
-    protected renderItem(item: LayoutItem, paneIndex: number, label: string, onPriceUnits: boolean): RenderedItem {
+    /**
+     * @param onPriceUnits whether the item averages a line expressed in price units (MACD)
+     * @param stepped whether the item is in a higher unit, whose value holds over the bars of each period
+     */
+    protected renderItem(item: LayoutItem, paneIndex: number, label: string, onPriceUnits: boolean, stepped: boolean): RenderedItem {
         const kind = kindOf(item.type);
         if (item.onVolume) {
             // Drawn on the volume bars' own scale.
@@ -765,6 +780,7 @@ export class CandleChart implements Disposable {
                     lineWidth: clampWidth(style.width),
                     lineStyle: DASHES[style.dash],
                     lineVisible: def.kind === 'line',
+                    lineType: stepped ? LineType.WithSteps : LineType.Simple,
                     pointMarkersVisible: def.kind === 'points',
                     pointMarkersRadius: def.kind === 'points' ? style.width : undefined,
                     priceLineVisible: false,

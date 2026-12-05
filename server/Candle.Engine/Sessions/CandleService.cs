@@ -95,7 +95,7 @@ public sealed class CandleService(MarketDataService marketData, SessionService s
     public IReadOnlyList<ChartPattern> SetPatterns(Guid id, ChartPatternOptions options) =>
         WithSession(id, session =>
         {
-            session.SetPatterns(options.SettingsFor(session.Interval));
+            session.SetPatterns(options.SettingsFor(session.Interval), options.Interval);
             return session.DetectPatterns() ?? [];
         });
 
@@ -103,7 +103,7 @@ public sealed class CandleService(MarketDataService marketData, SessionService s
         WithSession(id, session =>
         {
             var result = session.Step(count);
-            return new StepDto(result.Bars, session.ComputeIndicators(result.Bars.Count), result.Events,
+            return new StepDto(result.Bars, session.ComputeIndicators(result.From), result.Events,
                 ToDto(session.Account, session.Current), result.Finished, session.RemainingBars,
                 session.DetectPatterns(), session.Current.Time);
         });

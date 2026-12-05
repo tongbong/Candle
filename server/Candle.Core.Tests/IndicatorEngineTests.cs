@@ -159,7 +159,7 @@ public class IndicatorEngineTests
 
         session.Step(3);
 
-        Assert.Equal(3, session.ComputeIndicators(3).Single().Lines["value"].Length);
+        Assert.Equal(3, session.ComputeIndicators(from: 30).Single().Lines["value"].Length);
         Assert.Equal(33, session.ComputeIndicators().Single().Lines["value"].Length);
     }
 
