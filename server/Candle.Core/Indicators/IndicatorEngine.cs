@@ -10,9 +10,9 @@ public static class IndicatorEngine
     /// null while the indicator is still warming up.
     /// </summary>
     /// <param name="benchmark">Index bars, required for <see cref="IndicatorType.RelativeStrength"/>.</param>
-    /// <param name="interval">Bar duration, used to align the benchmark with the bars.</param>
+    /// <param name="interval">Unit of the bars ("1d", "1w", "1mo"), used to align the benchmark with them.</param>
     public static IReadOnlyDictionary<string, decimal?[]> Compute(
-        IndicatorDefinition definition, IReadOnlyList<Bar> bars, IReadOnlyList<Bar>? benchmark, TimeSpan interval)
+        IndicatorDefinition definition, IReadOnlyList<Bar> bars, IReadOnlyList<Bar>? benchmark, string interval)
     {
         var quotes = bars.Select(b => new Quote
         {
@@ -67,7 +67,7 @@ public static class IndicatorEngine
     /// average, in percent. It oscillates around 0, positive while the asset outperforms the index.
     /// </summary>
     public static Dictionary<string, decimal?[]> RelativeStrength(
-        IReadOnlyList<Bar> bars, IReadOnlyList<Bar> benchmark, TimeSpan interval, int period)
+        IReadOnlyList<Bar> bars, IReadOnlyList<Bar> benchmark, string interval, int period)
     {
         var ratio = new decimal?[bars.Count];
         var j = -1;
@@ -75,7 +75,7 @@ public static class IndicatorEngine
         {
             // Latest benchmark bar opened before this bar ends. Markets in other time zones open
             // their bars at other hours, so an exact time match would rarely line up.
-            var end = bars[i].Time + interval;
+            var end = Intervals.BarEnd(interval, bars[i].Time);
             while (j + 1 < benchmark.Count && benchmark[j + 1].Time < end)
                 j++;
             if (j >= 0 && benchmark[j].Close != 0)

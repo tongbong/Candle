@@ -12,3 +12,6 @@ webpack.config.js
 .browser_modules/
 tsconfig.tsbuildinfo
 gen-esbuild.*.mjs
+
+# Local Wrangler state (Cloudflare account)
+.wrangler/

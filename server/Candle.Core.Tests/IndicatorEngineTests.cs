@@ -8,14 +8,14 @@ namespace Candle.Core.Tests;
 public class IndicatorEngineTests
 {
     private static readonly DateTimeOffset T0 = new(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
-    private static readonly TimeSpan Day = TimeSpan.FromDays(1);
+    private const string Day = "1d";
 
     /// <summary>A deterministic zig-zag trend, enough to exercise every indicator.</summary>
     private static List<Bar> Series(int count, decimal start = 100m, decimal drift = 0.3m) =>
         Enumerable.Range(0, count).Select(i =>
         {
             var close = start + i * drift + (decimal)Math.Sin(i / 3.0) * 4m;
-            return new Bar(T0 + i * Day, close - 0.5m, close + 1.5m, close - 1.5m, close, 1000m + i);
+            return new Bar(T0.AddDays(i), close - 0.5m, close + 1.5m, close - 1.5m, close, 1000m + i);
         }).ToList();
 
     public static TheoryData<IndicatorType> AllTypes => new()

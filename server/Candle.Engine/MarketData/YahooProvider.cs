@@ -4,14 +4,14 @@ using Candle.Core.Market;
 namespace Candle.Engine.MarketData;
 
 /// <summary>
-/// Stocks, indices and forex from Yahoo Finance's unofficial chart API, in daily and weekly bars.
+/// Stocks, indices and forex from Yahoo Finance's unofficial chart API, in daily, weekly and monthly bars.
 /// Prices are adjusted for splits and dividends, as ProRealTime shows them.
 /// </summary>
 public sealed class YahooProvider(HttpClient http) : IMarketDataProvider
 {
     public string Name => "yahoo";
 
-    public IReadOnlyCollection<string> Intervals => ["1d", "1w"];
+    public IReadOnlyCollection<string> Intervals => ["1d", "1w", "1mo"];
 
     // Markets trade 5 days a week, with holidays.
     public double CalendarFactor(string interval) => interval == "1d" ? 1.6 : 1.1;
@@ -22,8 +22,13 @@ public sealed class YahooProvider(HttpClient http) : IMarketDataProvider
             throw new MarketDataException($"Yahoo ne fournit pas l'intervalle {interval}.");
 
         var daily = await GetDailyBarsAsync(symbol, from, to, ct);
-        // Yahoo's own weeks start on the first day requested, not on Mondays.
-        return interval == "1w" ? WeeklyBars.FromDaily(daily) : daily;
+        // Yahoo's own weeks start on the first day requested, not on Mondays; its months are built likewise.
+        return interval switch
+        {
+            "1w" => WeeklyBars.FromDaily(daily),
+            "1mo" => MonthlyBars.FromDaily(daily),
+            _ => daily,
+        };
     }
 
     private async Task<List<Bar>> GetDailyBarsAsync(string symbol, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)

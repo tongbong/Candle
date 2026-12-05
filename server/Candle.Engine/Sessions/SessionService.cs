@@ -127,12 +127,16 @@ public sealed class SessionService(MarketDataService marketData)
     private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a < b ? a : b;
 
     /// <summary>
-    /// Last calendar day a bar covers: its own day, or the Sunday ending its week. Bars are stamped at
-    /// midnight or at the opening on the exchange's clock, so their day is taken 12 hours later in UTC.
+    /// Last calendar day a bar covers: its own day, the Sunday ending its week, or the last day of its month.
     /// </summary>
     private static DateOnly LastDay(Bar bar, string interval)
     {
-        var day = DateOnly.FromDateTime(bar.Time.UtcDateTime.AddHours(12));
-        return interval == "1w" ? day.AddDays(6 - ((int)day.DayOfWeek + 6) % 7) : day;
+        var day = Intervals.Day(bar.Time);
+        return interval switch
+        {
+            "1w" => day.AddDays(6 - ((int)day.DayOfWeek + 6) % 7),
+            "1mo" => new DateOnly(day.Year, day.Month, 1).AddMonths(1).AddDays(-1),
+            _ => day,
+        };
     }
 }

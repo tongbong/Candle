@@ -91,9 +91,13 @@ const SPEEDS = [
     { label: '0.05 s', ms: 50 }
 ];
 
-const INTERVAL_SECONDS: Record<string, number> = { '1d': 86400, '1w': 604800 };
+/** Average length of a bar; a month is a twelfth of a year. */
+const INTERVAL_SECONDS: Record<string, number> = { '1d': 86400, '1w': 604800, '1mo': 2629800 };
 
-const INTERVAL_LABELS: Record<string, string> = { '1d': 'Jour', '1w': 'Semaine' };
+const INTERVAL_LABELS: Record<string, string> = { '1d': 'Jour', '1w': 'Semaine', '1mo': 'Mois' };
+
+/** Bars of history left before a random start, when « Historique » is empty: 5 years of months. */
+const RANDOM_WARMUP: Record<string, number> = { '1d': 200, '1w': 200, '1mo': 60 };
 
 const EXIT_REASONS: Record<string, string> = {
     manual: 'Manuelle', stopLoss: 'Stop', takeProfit: 'Objectif', endOfData: 'Fin des données'
@@ -487,13 +491,16 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
         const interval = INTERVAL_SECONDS[this.setup.interval] ?? 86400;
         const count = Number(this.setup.count) || 1000;
         // Leaves some history before the start, even when all of it is loaded.
-        const warmup = Number(this.setup.warmup) || 200;
+        const warmup = Number(this.setup.warmup) || (RANDOM_WARMUP[this.setup.interval] ?? 200);
         const isYahoo = this.setup.provider === 'yahoo';
         const factor = !isYahoo ? 1.1 : interval < 604800 ? 1.6 : 1.1;
         const historyDays = isYahoo ? 365 * 25 : 365 * 7;
         const earliest = now - historyDays * 86400 + warmup * interval * factor;
         const latest = now - count * interval * factor;
-        const start = latest > earliest ? earliest + Math.random() * (latest - earliest) : latest;
+        // More bars asked than the history holds (1000 months is 83 years): any start leaving at least 60 bars
+        // to replay, which stops at the last bar.
+        const last = latest > earliest ? latest : Math.max(earliest, now - 60 * interval * factor);
+        const start = earliest + Math.random() * (last - earliest);
         this.setup.start = new Date(start * 1000).toISOString().slice(0, 10);
         if (this.startInput.current) {
             this.startInput.current.value = this.setup.start;

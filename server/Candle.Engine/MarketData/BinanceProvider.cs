@@ -11,7 +11,7 @@ public sealed class BinanceProvider(HttpClient http) : IMarketDataProvider
 
     public string Name => "binance";
 
-    public IReadOnlyCollection<string> Intervals => ["1d", "1w"];
+    public IReadOnlyCollection<string> Intervals => ["1d", "1w", "1mo"];
 
     public double CalendarFactor(string interval) => 1.05;
 
@@ -24,7 +24,7 @@ public sealed class BinanceProvider(HttpClient http) : IMarketDataProvider
 
         while (start <= end)
         {
-            var url = $"api/v3/klines?symbol={Uri.EscapeDataString(symbol.ToUpperInvariant())}&interval={interval}"
+            var url = $"api/v3/klines?symbol={Uri.EscapeDataString(symbol.ToUpperInvariant())}&interval={(interval == "1mo" ? "1M" : interval)}"
                       + $"&startTime={start}&endTime={end}&limit={PageSize}";
             using var response = await http.GetAsync(url, ct);
             await using var stream = await response.Content.ReadAsStreamAsync(ct);
