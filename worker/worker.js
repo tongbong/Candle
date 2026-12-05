@@ -3,7 +3,9 @@
  * it sends no CORS headers and wants a browser-like user agent. Only these two routes are relayed,
  * so the worker cannot be used as an open proxy, and answers are cached for an hour.
  */
-const ALLOWED_ORIGINS = ['https://tongbong.github.io', 'http://localhost:8080'];
+const ALLOWED_ORIGINS = ['https://tongbong.github.io'];
+/** A build served on this machine, on any port, for testing. */
+const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 const ALLOWED_PATHS = [/^\/v8\/finance\/chart\/[^/]+$/, /^\/v1\/finance\/search$/];
 const YAHOO = 'https://query1.finance.yahoo.com';
 
@@ -12,7 +14,7 @@ export default {
     const origin = request.headers.get('Origin') ?? '';
     const cors = {
       // Browsers compare this with the page's origin exactly: no trailing slash.
-      'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
+      'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) || LOCAL_ORIGIN.test(origin) ? origin : ALLOWED_ORIGINS[0],
       'Access-Control-Allow-Methods': 'GET, OPTIONS',
       'Vary': 'Origin',
     };
