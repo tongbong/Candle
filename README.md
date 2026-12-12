@@ -214,6 +214,9 @@ confirme l'oblique, mais jamais grâce au futur. La légende du graphique indiqu
 
 ## Tracés
 
+La croix de la souris se colle toujours au plus proche de l'ouverture, du plus haut, du plus bas ou de la clôture de
+la bougie survolée (à la valeur de l'indicateur dans les autres panneaux).
+
 Les outils sous le graphique marchent dans tous les panneaux et restent actifs jusqu'à un clic droit ou Échap :
 
 - « Horizontale » : support ou résistance au niveau cliqué ;

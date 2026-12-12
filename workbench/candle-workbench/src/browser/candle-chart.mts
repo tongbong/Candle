@@ -1,5 +1,5 @@
 import {
-    CandlestickSeries, createChart, createSeriesMarkers, HistogramSeries, IChartApi, IPriceLine, ISeriesApi,
+    CandlestickSeries, createChart, CrosshairMode, createSeriesMarkers, HistogramSeries, IChartApi, IPriceLine, ISeriesApi,
     ISeriesMarkersPluginApi, LineSeries, LineStyle as ChartLineStyle, LineType, LineWidth, Logical, MouseEventParams, PriceFormat, SeriesMarker,
     SeriesType, TickMarkType, Time, UTCTimestamp
 } from 'lightweight-charts';
@@ -145,7 +145,8 @@ export class CandleChart implements Disposable {
             autoSize: true,
             // Daily and weekly bars only: labelled with their date, without time.
             timeScale: { timeVisible: false, rightOffset: RIGHT_OFFSET, tickMarkFormatter: dayTickMark },
-            crosshair: { mode: 0 },
+            // On the nearest open, high, low or close of the bar, or value of the indicator, wherever the mouse is.
+            crosshair: { mode: CrosshairMode.MagnetOHLC },
             localization: { locale: 'fr-FR', timeFormatter: (time: Time) => this.formatTime(time as number) }
         });
         this.candles = this.chart.addSeries(CandlestickSeries, {
