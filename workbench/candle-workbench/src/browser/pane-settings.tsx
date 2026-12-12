@@ -2,7 +2,7 @@ import * as React from '@theia/core/shared/react';
 import { SymbolInfo } from './candle-api';
 import {
     hasOwnUnit, higherUnits, ItemType, kindOf, LayoutItem, LINE_DASHES, LineDash, LineDef, lineStyle, longestPeriod, newItem,
-    PaneLayout, PRICE_ITEM_TYPES, resolveBenchmark, unitLabel
+    PaneLayout, PRICE_ITEM_TYPES, resolveBenchmark, SINGLE_ITEM_TYPES, unitLabel
 } from './indicators';
 import { SymbolSearch } from './symbol-search';
 
@@ -40,8 +40,8 @@ export function PaneSettings(props: PaneSettingsProps): React.ReactElement {
 
     const addOptions: { value: string, label: string }[] = isPrice
         ? [
-            // One set of chart patterns is enough.
-            ...PRICE_ITEM_TYPES.filter(type => type !== 'patterns' || !pane.items.some(i => i.type === 'patterns'))
+            // One set of chart patterns, or of breakouts, is enough.
+            ...PRICE_ITEM_TYPES.filter(type => !SINGLE_ITEM_TYPES.includes(type) || !pane.items.some(i => i.type === type))
                 .map(type => ({ value: type, label: kindOf(type).label })),
             { value: 'sma:volume', label: 'MM du volume' },
             { value: 'ema:volume', label: 'EMA du volume' }

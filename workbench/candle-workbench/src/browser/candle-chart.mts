@@ -8,9 +8,10 @@ import { Bar, ChartPattern, IndicatorValues, TradingEvent } from './candle-api.j
 import { ChartTool, Drawing, DRAWING_COLORS, DrawingPoint, DrawingsPrimitive, Measure, newDrawing, TWO_POINT_KINDS } from './drawings.mjs';
 import {
     ChartLayout, itemUnit, kindOf, LayoutItem, LineDash, LineDef, lineStyle, LineStyle, NON_INDICATOR_TYPES, PaneLayout,
-    patternsItem
+    patternsItem, shownLines
 } from './indicators.js';
 import { PatternsPrimitive, PatternStyle } from './patterns.mjs';
+import { breakoutMarks, BreakoutSignals, BreakoutsPrimitive } from './breakouts.mjs';
 
 export const UP_COLOR = '#26a69a';
 export const DOWN_COLOR = '#ef5350';
@@ -53,8 +54,10 @@ export interface CandleChartCallbacks {
 interface RenderedItem {
     item: LayoutItem;
     label: string;
-    /** One series per line, keyed like the server's lines. */
+    /** One series per line shown, keyed like the server's lines. */
     series: Record<string, ISeriesApi<SeriesType>>;
+    /** Values of the lines drawn as markers on the bars (see {@link ItemKind.markers}), one per bar shown. */
+    signals?: BreakoutSignals;
     /** Decimals shown, or 'volume' for compact volume figures. */
     precision: number | 'volume';
 }
@@ -92,6 +95,12 @@ export class CandleChart implements Disposable {
     protected readonly candles: ISeriesApi<'Candlestick'>;
     protected readonly volume: ISeriesApi<'Histogram'>;
     protected readonly markers: ISeriesMarkersPluginApi<Time>;
+    /** Trades of the session. */
+    protected tradeMarkers: SeriesMarker<Time>[] = [];
+    /** Marks of the breakouts indicator, drawn over every series. */
+    protected readonly breakouts: BreakoutsPrimitive;
+    /** Background of the chart, from the theme. */
+    protected background = '#1e1e1e';
     /** Chart patterns found by the server, drawn over the candles. */
     protected readonly patterns: PatternsPrimitive;
     protected patternList: ChartPattern[] = [];
@@ -155,6 +164,8 @@ export class CandleChart implements Disposable {
         this.markers = createSeriesMarkers(this.candles, []);
         this.patterns = new PatternsPrimitive(time => this.timeToX(time));
         this.candles.attachPrimitive(this.patterns);
+        this.breakouts = new BreakoutsPrimitive(time => this.timeToX(time), () => this.background);
+        this.candles.attachPrimitive(this.breakouts);
         this.chart.subscribeCrosshairMove(this.onCrosshairMove);
         this.tooltip = element('div', 'candle-tooltip');
         container.appendChild(this.tooltip);
@@ -182,7 +193,10 @@ export class CandleChart implements Disposable {
         this.candles.applyOptions({ priceFormat: frenchFormat(this.pricePrecision) });
         this.candles.setData(bars.map(toCandle));
         this.volume.setData(bars.map(toVolume));
-        this.markers.setMarkers([]);
+        this.tradeMarkers = [];
+        // Marks of the previous bars, until the layout gives the values of these ones.
+        this.panes.flatMap(p => p.items).forEach(item => item.signals && (item.signals = {}));
+        this.refreshMarkers();
         this.setLevels([]);
         this.setPatterns([]);
         // The whole history is loaded, but only the latest bars are readable: scroll left for the rest.
@@ -201,6 +215,7 @@ export class CandleChart implements Disposable {
             this.candles.update(toCandle(bar));
             this.volume.update(toVolume(bar));
         }
+        this.refreshMarkers();
         this.updateLegends();
     }
 
@@ -276,7 +291,16 @@ export class CandleChart implements Disposable {
                     this.lastValues.set(series, lineValues.at(-1) ?? undefined);
                 }
             }
+            if (rendered?.signals) {
+                for (const name of kindOf(rendered.item.type).markers ?? []) {
+                    const signal = rendered.signals[name] ?? [];
+                    signal.length = Math.min(signal.length, value.start);
+                    signal.push(...value.lines[name] ?? []);
+                    rendered.signals[name] = signal;
+                }
+            }
         }
+        this.refreshMarkers();
         this.updateLegends();
     }
 
@@ -289,7 +313,17 @@ export class CandleChart implements Disposable {
 
     /** Trades are filled on days: each marker goes on the bar, maybe a week or a month, that holds its day. */
     setEvents(events: TradingEvent[]): void {
-        this.markers.setMarkers(events.map(event => toMarker(event, this.barTimeOf(event.time))));
+        this.tradeMarkers = events.map(event => toMarker(event, this.barTimeOf(event.time)));
+        this.refreshMarkers();
+    }
+
+    /** Draws the trades, and the marks of the indicators that have some. */
+    protected refreshMarkers(): void {
+        this.markers.setMarkers(this.tradeMarkers);
+        const marks = this.panes.flatMap(p => p.items).flatMap(rendered => rendered.signals
+            ? breakoutMarks(rendered.signals, this.bars, (rendered.item.params.sos ?? 1) !== 0, this.interval)
+            : []);
+        this.breakouts.setMarks(marks, this.bars);
     }
 
     /** Time of the last bar opened at or before a time. */
@@ -329,9 +363,10 @@ export class CandleChart implements Disposable {
     applyTheme(): void {
         const style = getComputedStyle(document.body);
         const color = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
+        this.background = color('--theia-editor-background', '#1e1e1e');
         this.chart.applyOptions({
             layout: {
-                background: { color: color('--theia-editor-background', '#1e1e1e') },
+                background: { color: this.background },
                 textColor: color('--theia-foreground', '#cccccc'),
                 fontFamily: color('--theia-ui-font-family', 'sans-serif'),
                 panes: { separatorColor: color('--theia-panel-border', '#444') }
@@ -771,7 +806,7 @@ export class CandleChart implements Disposable {
         const precision = priceUnits ? this.pricePrecision : 2;
         const priceFormat = frenchFormat(precision);
         const series: Record<string, ISeriesApi<SeriesType>> = {};
-        for (const def of kind.lines) {
+        for (const def of shownLines(item)) {
             const style = lineStyle(item, def);
             series[def.name] = def.kind === 'histogram'
                 ? this.chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat }, paneIndex)
@@ -789,7 +824,7 @@ export class CandleChart implements Disposable {
                     priceFormat
                 }, paneIndex);
         }
-        return { item, label, series, precision };
+        return { item, label, series, precision, signals: kind.markers ? {} : undefined };
     }
 
     protected addLevels(pane: PaneLayout, anchor: ISeriesApi<SeriesType>): void {
@@ -887,7 +922,7 @@ export class CandleChart implements Disposable {
         ];
         const pane = this.panes.find(p => p.chartIndex === (hover.paneIndex ?? 0));
         for (const rendered of pane?.items ?? []) {
-            const lines = kindOf(rendered.item.type).lines;
+            const lines = kindOf(rendered.item.type).lines.filter(def => rendered.series[def.name]);
             lines.forEach((def, i) => {
                 const value = valueOf(hover.seriesData.get(rendered.series[def.name]));
                 const label = lines.length > 1 ? `${i === 0 ? rendered.label + ' · ' : ''}${def.label}` : rendered.label;
@@ -944,7 +979,7 @@ export class CandleChart implements Disposable {
                 const color = lineStyle(rendered.item, kindOf(rendered.item.type).lines.find(l => l.kind !== 'histogram')
                     ?? kindOf(rendered.item.type).lines[0]).color;
                 group.append(element('span', 'candle-legend-label', rendered.label, color));
-                for (const def of kindOf(rendered.item.type).lines) {
+                for (const def of kindOf(rendered.item.type).lines.filter(l => rendered.series[l.name])) {
                     const series = rendered.series[def.name];
                     const value = hover ? valueOf(hover.seriesData.get(series)) : this.lastValues.get(series);
                     group.append(element('span', 'candle-legend-value', formatValue(value, rendered.precision),

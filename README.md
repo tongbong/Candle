@@ -119,8 +119,8 @@ avec leurs réglages (symbole, unité, date…), à recharger. Les tracés d'un 
 
 Comme sur ProRealTime, chaque panneau a sa légende en haut à gauche avec un bouton ⚙ :
 
-- **graphique des cours** : ajouter MM, EMA, Bollinger, SAR, Supertrend, des lignes horizontales ou une MM / EMA
-  du volume (tracée sur les barres de volume) ;
+- **graphique des cours** : ajouter MM, EMA, Bollinger, SAR, Supertrend, les cassures (voir plus bas), des lignes
+  horizontales ou une MM / EMA du volume (tracée sur les barres de volume) ;
 - **panneau d'indicateur** : régler l'indicateur, ajouter des lignes horizontales et des MM / EMA de ses lignes
   (ex. MM 9 du RSI, EMA du MACD), ou supprimer le panneau.
 
@@ -143,6 +143,7 @@ année pour l'unité mensuelle (« janvier 2020 »).
 | RSI | panneau, niveaux 30 / 70 | 14 |
 | MACD | panneau (MACD, signal, histogramme) | 12, 26, 9 |
 | Force relative (Mansfield) | panneau, niveau 0 | moyenne 52 |
+| Cassures (Weinstein) | sur le cours (marques sous les bougies, au premier plan) | résistance 26 affichée, MM30 masquée, SOS affichés |
 
 Les calculs sont faits par le serveur (bibliothèque Skender.Stock.Indicators) **uniquement sur les bougies
 déjà révélées** : aucun indicateur ne peut utiliser le futur (vérifié par les tests).
@@ -164,6 +165,31 @@ dixièmes de % près) : Apple cotait ~109 $ début 2015, soit ~27 $ après la di
 une fois les dividendes déduits. Les volumes ne sont pas ajustés. Les semaines vont du lundi au vendredi et
 portent la date de leur premier jour, de même que les mois (calendaires) ; l'historique s'arrête au dernier jour avant le
 départ, la semaine ou le mois du départ s'affichant jusqu'à ce jour.
+
+## Cassures
+
+« Ajouter… > Cassures » dans le ⚙ du graphique des cours reprend le script ProRealTime `cassures` (mêmes règles que
+l'onglet Cassures de `rs_secteurs.py`), conçu pour l'unité semaine : sur un autre graphique, les durées comptent en
+bougies de cette unité. Une cassure est une clôture au-dessus de la MM30, ou de la plus haute clôture des 26 (R26) ou
+104 (R104) bougies précédentes, alors que la clôture précédente était en dessous. Sous la bougie, à distance de la mèche :
+
+- flèche bleue « R26 3,4× » : cassure validée par un pic de volume (volume / moyenne des 10 bougies précédentes, au
+  moins égal au seuil de l'action : moyenne + 1,2 écart-type de ce rapport sur 104 bougies, plafonné à 2) ;
+- flèche violette « soutenu 1,5× » : validée par un volume soutenu (2 bougies plus tard, volume moyen des 3 bougies
+  ≥ 1,3 × la moyenne d'avant, et cours toujours au-dessus du niveau cassé). Elle apparaît 2 bougies après coup, avec
+  « achat (soutenu) » sous la bougie qui confirme ;
+- flèche orange « pic tardif 2,3× » : cassure de résistance sans volume, restée au-dessus du niveau cassé, puis
+  validée par un pic de volume dans les 6 bougies suivantes ; « en attente 3/6 » au-dessus de la dernière bougie tant
+  qu'elle attend ;
+- flèche verte « SOS avant 11 sem. » : cassure de résistance sans pic, précédée d'un signe de force de Wyckoff dans
+  les 26 bougies d'avant. Comme dans ProRealTime, le Mansfield > +5 n'est pas vérifié : regardez le panneau de force
+  relative ;
+- point gris « 1,2× » : cassure sans volume suffisant.
+
+« SOS » au-dessus d'une bougie marque un signe de force (hausse ≥ 2 écarts-types des variations sur 52 bougies et
+≥ 4 %, volume ≥ seuil de pic, clôture dans le haut (60 %) de la fourchette des 26 bougies, pente de la MM30 sur 8
+bougies ≤ +3 % et cours au-dessus). Les cases du ⚙ affichent la résistance 26 (pointillés), la MM30 et les SOS.
+Chaque marque ne dépend que des bougies révélées jusqu'à elle.
 
 ## Figures chartistes
 

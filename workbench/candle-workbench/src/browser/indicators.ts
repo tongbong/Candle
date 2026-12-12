@@ -35,6 +35,8 @@ export interface LineDef {
     label: string;
     kind: LineKind;
     style: LineStyle;
+    /** Checkbox parameter that shows the line; always shown without one. */
+    when?: string;
 }
 
 export interface IndicatorParam {
@@ -55,6 +57,8 @@ export interface ItemKind {
     pane: boolean;
     params: IndicatorParam[];
     lines: LineDef[];
+    /** Lines of the server drawn as markers on the bars rather than as series. */
+    markers?: string[];
 }
 
 const line = (name: string, label: string, color: string, width = 2, dash: LineDash = 'solid'): LineDef =>
@@ -103,6 +107,19 @@ export const ITEM_KINDS: ItemKind[] = [
         lines: [line('resistance', 'Résistance', '#ff9800', 2), line('support', 'Support', '#4fc3f7', 2)]
     },
     {
+        type: 'breakouts', label: 'Cassures', pane: false,
+        params: [
+            { name: 'resistance', label: 'Résistance 26', default: 1, checkbox: true },
+            { name: 'mm', label: 'MM30', default: 0, checkbox: true },
+            { name: 'sos', label: 'Signes de force', default: 1, checkbox: true }
+        ],
+        lines: [
+            { ...line('resistance', 'Résistance 26', '#9e9e9e', 1, 'dotted'), when: 'resistance' },
+            { ...line('average', 'MM30', '#146eeb', 2), when: 'mm' }
+        ],
+        markers: ['signal', 'level', 'volume', 'strengthAge', 'strength', 'sustained', 'late', 'waiting']
+    },
+    {
         type: 'hline', label: 'Ligne horizontale', pane: false,
         params: [{ name: 'value', label: 'Niveau', default: 0, step: 0.01 }],
         lines: [line('value', 'Ligne', '#9e9e9e', 1, 'dashed')]
@@ -126,9 +143,12 @@ export function higherUnits(unit: string): string[] {
     return index < 0 ? [] : UNITS.slice(index + 1).map(u => u.value);
 }
 
-/** Whether an item can be computed in another unit: not lines, nor averages of the volume or of another indicator. */
+/**
+ * Whether an item can be computed in another unit: not lines, nor averages of the volume or of another indicator, nor
+ * the breakouts, whose marks go on the bars of their own unit.
+ */
 export function hasOwnUnit(item: LayoutItem): boolean {
-    return item.type !== 'hline' && !item.source && !item.onVolume;
+    return item.type !== 'hline' && item.type !== 'breakouts' && !item.source && !item.onVolume;
 }
 
 /** Unit an item is computed in, when not the chart's: its own, or that of the indicator it averages. */
@@ -139,7 +159,10 @@ export function itemUnit(item: LayoutItem, layout: ChartLayout): string | undefi
 /** Indicators that open a pane, offered by « Ajouter un panneau ». */
 export const PANE_TYPES: ItemType[] = ['rsi', 'macd', 'relativeStrength'];
 /** What the price pane's settings can add. */
-export const PRICE_ITEM_TYPES: ItemType[] = ['sma', 'ema', 'bollinger', 'sar', 'supertrend', 'patterns', 'hline'];
+export const PRICE_ITEM_TYPES: ItemType[] = ['sma', 'ema', 'bollinger', 'sar', 'supertrend', 'patterns', 'breakouts', 'hline'];
+
+/** Items a chart needs only once. */
+export const SINGLE_ITEM_TYPES: ItemType[] = ['patterns', 'breakouts'];
 
 /** An item of a pane as configured by the trader. */
 export interface LayoutItem {
@@ -179,6 +202,11 @@ export function kindOf(type: ItemType): ItemKind {
 
 export function lineStyle(item: LayoutItem, def: LineDef): LineStyle {
     return item.lines[def.name] ?? def.style;
+}
+
+/** Lines of an item drawn on the chart: those not turned off by their parameter. */
+export function shownLines(item: LayoutItem): LineDef[] {
+    return kindOf(item.type).lines.filter(def => !def.when || (item.params[def.when] ?? 1) !== 0);
 }
 
 function newId(prefix: string): string {
@@ -229,6 +257,8 @@ export function layoutLabels(layout: ChartLayout, provider: string, symbol: stri
             labels[item.id] = `${kind.label} / ${resolveBenchmark(item, provider, symbol)}${unit}`;
         } else if (item.type === 'hline') {
             labels[item.id] = `Niveau ${values}`;
+        } else if (item.type === 'breakouts') {
+            labels[item.id] = kind.label;
         } else if (item.type === 'patterns') {
             labels[item.id] = `${kind.label}${unit}`;
         } else if (item.onVolume) {

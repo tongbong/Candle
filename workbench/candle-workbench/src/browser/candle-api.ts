@@ -63,7 +63,7 @@ export interface Account {
     trades: Trade[];
 }
 
-export type IndicatorType = 'sma' | 'ema' | 'bollinger' | 'rsi' | 'macd' | 'sar' | 'supertrend' | 'relativeStrength';
+export type IndicatorType = 'sma' | 'ema' | 'bollinger' | 'rsi' | 'macd' | 'sar' | 'supertrend' | 'relativeStrength' | 'breakouts';
 
 export interface IndicatorDefinition {
     id: string;

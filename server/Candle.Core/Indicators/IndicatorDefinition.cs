@@ -1,6 +1,6 @@
 namespace Candle.Core.Indicators;
 
-public enum IndicatorType { Sma, Ema, Bollinger, Rsi, Macd, Sar, Supertrend, RelativeStrength }
+public enum IndicatorType { Sma, Ema, Bollinger, Rsi, Macd, Sar, Supertrend, RelativeStrength, Breakouts }
 
 /// <summary>
 /// An indicator requested by the trader. <see cref="Id"/> is chosen by the client to match the

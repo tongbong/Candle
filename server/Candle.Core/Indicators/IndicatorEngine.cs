@@ -31,6 +31,7 @@ public static class IndicatorEngine
             IndicatorType.Supertrend => Supertrend(quotes, definition),
             IndicatorType.RelativeStrength => RelativeStrength(bars, benchmark
                 ?? throw new ArgumentException("La force relative nécessite un indice de référence."), interval, definition.Period("period", 52)),
+            IndicatorType.Breakouts => Breakouts.Compute(bars),
             _ => throw new ArgumentException($"Indicateur inconnu : {definition.Type}."),
         };
     }
