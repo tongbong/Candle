@@ -124,6 +124,9 @@ Comme sur ProRealTime, chaque panneau a sa légende en haut à gauche avec un bo
 - **panneau d'indicateur** : régler l'indicateur, ajouter des lignes horizontales et des MM / EMA de ses lignes
   (ex. MM 9 du RSI, EMA du MACD), ou supprimer le panneau.
 
+L'œil devant chaque indicateur de la légende (et devant « Figures ») le masque d'un clic, puis le réaffiche ; il
+reste calculé, et masqué dans le template de l'unité jusqu'au clic suivant.
+
 Chaque ligne se règle en couleur, épaisseur et style (plein, tirets, pointillés…). **+ Panneau…** dans la barre
 du haut ajoute un RSI, un MACD ou une force relative. La configuration est sauvegardée pour l'unité affichée (voir
 « Changer d'unité en cours de replay ») et retrouvée au lancement suivant.

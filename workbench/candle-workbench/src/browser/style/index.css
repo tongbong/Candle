@@ -356,7 +356,35 @@
 
 .candle-legend-item {
     display: inline-flex;
+    align-items: baseline;
     gap: 5px;
+}
+
+/** Eye of an item, which hides it or shows it again; the legend lets other clicks through to the chart. */
+.candle-legend-eye {
+    pointer-events: auto;
+    align-self: center;
+    display: inline-flex;
+    padding: 0 1px;
+    border: none;
+    border-radius: 3px;
+    background: none;
+    color: var(--theia-descriptionForeground);
+    cursor: pointer;
+}
+
+.candle-legend-eye .codicon {
+    font-size: 12px;
+}
+
+.candle-legend-eye:hover {
+    color: var(--theia-foreground);
+    background: var(--theia-toolbar-hoverBackground);
+}
+
+.candle-legend-hidden .candle-legend-label {
+    opacity: 0.45;
+    text-decoration: line-through;
 }
 
 .candle-legend-title {

@@ -423,6 +423,26 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
         });
     }
 
+    /** Saves in the unit's template an item hidden or shown again from the chart, which has already redrawn it. */
+    protected async saveItemHidden(itemId: string, hidden: boolean): Promise<void> {
+        const interval = this.session?.interval ?? this.setup.interval;
+        const layout = structuredClone(this.layoutFor(interval));
+        const item = layout.flatMap(p => p.items).find(i => i.id === itemId);
+        if (!item) {
+            return;
+        }
+        item.hidden = hidden || undefined;
+        this.layouts[interval] = layout;
+        if (this.paneDraft) {
+            // Settings open on that pane keep their edits, with the eye's choice.
+            const draftItem = this.paneDraft.pane.items.find(i => i.id === itemId);
+            if (draftItem) {
+                draftItem.hidden = item.hidden;
+            }
+        }
+        await this.storage.setData(`${LAYOUT_STORAGE_KEY}.${interval}`, layout);
+    }
+
     /** Provider and symbol the indicators apply to: the loaded session's, else the form's. */
     protected get activeProvider(): string {
         return this.session?.provider ?? this.setup.provider;
@@ -630,6 +650,7 @@ export class CandleWorkbenchWidget extends ReactWidget implements StatefulWidget
         if (element && !this.chart) {
             this.chart = new CandleChart(element, {
                 onConfigurePane: index => this.openPaneSettings(index),
+                onItemHiddenChange: (itemId, hidden) => this.saveItemHidden(itemId, hidden),
                 onDrawingsChange: drawings => this.saveDrawings(drawings),
                 onDrawingToolChange: tool => {
                     this.drawingTool = tool;

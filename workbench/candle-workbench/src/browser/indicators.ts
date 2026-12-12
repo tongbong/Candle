@@ -184,6 +184,8 @@ export interface LayoutItem {
      * Undefined for the chart's own unit; a moving average of an indicator is in that indicator's unit.
      */
     interval?: string;
+    /** Hidden from the chart with the eye of its legend, still computed so that it shows again at once. */
+    hidden?: boolean;
 }
 
 /** The price pane comes first; in the others the first item is the pane's indicator. */

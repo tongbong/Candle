@@ -43,6 +43,8 @@ export interface PriceLevel {
 export interface CandleChartCallbacks {
     /** The ⚙ button of a pane legend was clicked; the index is the pane's position in the layout. */
     onConfigurePane(layoutIndex: number): void;
+    /** The eye of an item in a legend was clicked: the item is now hidden, or shown again. */
+    onItemHiddenChange(itemId: string, hidden: boolean): void;
     /** Lines were drawn, moved or deleted. */
     onDrawingsChange(drawings: Drawing[]): void;
     /** The drawing tool was left with a right click. */
@@ -106,6 +108,8 @@ export class CandleChart implements Disposable {
     protected patternList: ChartPattern[] = [];
     /** Style of the figures, from the price pane's layout; undefined when they are not shown. */
     protected patternStyle?: PatternStyle;
+    /** The chart patterns item of the layout, whose eye hides the figures. */
+    protected patternItem?: LayoutItem;
     protected readonly resizeObserver: ResizeObserver;
     protected readonly tooltip: HTMLElement;
     /** Mouse position in the container, where the tooltip follows the crosshair. */
@@ -229,6 +233,8 @@ export class CandleChart implements Disposable {
      */
     setLayout(layout: ChartLayout, values: IndicatorValues[], times: number[], labels: Record<string, string>): void {
         this.clearLayout();
+        // A copy of its own, whose items the eyes of the legends hide.
+        layout = structuredClone(layout);
 
         let chartIndex = 0;
         layout.forEach((pane, layoutIndex) => {
@@ -250,13 +256,14 @@ export class CandleChart implements Disposable {
         });
         this.refreshDrawings();
         const patterns = patternsItem(layout);
+        this.patternItem = patterns;
         this.patternStyle = patterns && {
             resistance: lineStyle(patterns, kindOf('patterns').lines[0]),
             support: lineStyle(patterns, kindOf('patterns').lines[1]),
             up: UP_COLOR,
             down: DOWN_COLOR
         };
-        this.patterns.setPatterns(this.patternList, this.patternStyle);
+        this.patterns.setPatterns(this.patternList, this.shownPatternStyle);
         this.chart.panes().forEach((p, index) => p.setStretchFactor(index === 0 ? MAIN_PANE_STRETCH : 1));
 
         this.points.clear();
@@ -308,8 +315,28 @@ export class CandleChart implements Disposable {
     /** Replaces the chart patterns, all of them at once: each bar may change them. */
     setPatterns(patterns: ChartPattern[] | null): void {
         this.patternList = patterns ?? [];
-        this.patterns.setPatterns(this.patternList, this.patternStyle);
+        this.patterns.setPatterns(this.patternList, this.shownPatternStyle);
         this.updateLegends();
+    }
+
+    /** Style the figures are drawn with: none while their eye hides them. */
+    protected get shownPatternStyle(): PatternStyle | undefined {
+        return this.patternItem?.hidden ? undefined : this.patternStyle;
+    }
+
+    /** Hides an item, or shows it again: its lines, its marks or the figures. */
+    protected toggleHidden(itemId: string): void {
+        const rendered = this.findItem(itemId);
+        const item = rendered?.item ?? (this.patternItem?.id === itemId ? this.patternItem : undefined);
+        if (!item) {
+            return;
+        }
+        item.hidden = !item.hidden;
+        Object.values(rendered?.series ?? {}).forEach(series => series.applyOptions({ visible: !item.hidden }));
+        this.patterns.setPatterns(this.patternList, this.shownPatternStyle);
+        this.refreshMarkers();
+        this.updateLegends();
+        this.callbacks.onItemHiddenChange(itemId, item.hidden);
     }
 
     /** Trades are filled on days: each marker goes on the bar, maybe a week or a month, that holds its day. */
@@ -321,7 +348,7 @@ export class CandleChart implements Disposable {
     /** Draws the trades, and the marks of the indicators that have some. */
     protected refreshMarkers(): void {
         this.markers.setMarkers(this.tradeMarkers);
-        const marks = this.panes.flatMap(p => p.items).flatMap(rendered => rendered.signals
+        const marks = this.panes.flatMap(p => p.items).filter(rendered => !rendered.item.hidden).flatMap(rendered => rendered.signals
             ? breakoutMarks(rendered.signals, this.bars, (rendered.item.params.sos ?? 1) !== 0, this.interval)
             : []);
         this.breakouts.setMarks(marks, this.bars);
@@ -672,7 +699,7 @@ export class CandleChart implements Disposable {
         const bar = this.bars[index];
         const candidates = pane.layoutIndex === 0
             ? [bar.open, bar.high, bar.low, bar.close]
-            : pane.items.flatMap(i => Object.values(i.series)).map(s => valueOf(s.dataByIndex(index)));
+            : pane.items.filter(i => !i.item.hidden).flatMap(i => Object.values(i.series)).map(s => valueOf(s.dataByIndex(index)));
         let snapped = price;
         let distance = Infinity;
         for (const candidate of candidates) {
@@ -791,6 +818,7 @@ export class CandleChart implements Disposable {
             // Drawn on the volume bars' own scale.
             const style = lineStyle(item, kind.lines[0]);
             const series = this.chart.addSeries(LineSeries, {
+                visible: !item.hidden,
                 priceScaleId: 'volume',
                 priceFormat: { type: 'volume' },
                 color: style.color,
@@ -810,8 +838,9 @@ export class CandleChart implements Disposable {
         for (const def of shownLines(item)) {
             const style = lineStyle(item, def);
             series[def.name] = def.kind === 'histogram'
-                ? this.chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat }, paneIndex)
+                ? this.chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat, visible: !item.hidden }, paneIndex)
                 : this.chart.addSeries(LineSeries, {
+                    visible: !item.hidden,
                     color: style.color,
                     lineWidth: clampWidth(style.width),
                     lineStyle: DASHES[style.dash],
@@ -922,7 +951,7 @@ export class CandleChart implements Disposable {
             row('Volume', formatVolume(bar.volume))
         ];
         const pane = this.panes.find(p => p.chartIndex === (hover.paneIndex ?? 0));
-        for (const rendered of pane?.items ?? []) {
+        for (const rendered of pane?.items.filter(i => !i.item.hidden) ?? []) {
             const lines = kindOf(rendered.item.type).lines.filter(def => rendered.series[def.name]);
             lines.forEach((def, i) => {
                 const value = valueOf(hover.seriesData.get(rendered.series[def.name]));
@@ -954,7 +983,15 @@ export class CandleChart implements Disposable {
         settings.title = layoutIndex === 0 ? 'Paramètres du graphique des cours' : 'Paramètres du panneau';
         settings.appendChild(element('i', 'codicon codicon-settings-gear'));
         settings.addEventListener('click', () => this.callbacks.onConfigurePane(layoutIndex));
-        legend.append(settings, element('span', 'candle-pane-values'));
+        const values = element('span', 'candle-pane-values');
+        // The legend is rebuilt as the mouse moves: one listener for the eyes of all its items.
+        values.addEventListener('click', event => {
+            const eye = (event.target as HTMLElement).closest<HTMLElement>('.candle-legend-eye');
+            if (eye?.dataset.item) {
+                this.toggleHidden(eye.dataset.item);
+            }
+        });
+        legend.append(settings, values);
         this.container.appendChild(legend);
         return legend;
     }
@@ -967,19 +1004,25 @@ export class CandleChart implements Disposable {
             values.replaceChildren();
             if (pane.layoutIndex === 0) {
                 values.append(...this.priceLegend(time));
-                if (this.patternStyle) {
-                    const group = element('span', 'candle-legend-item');
+                if (this.patternStyle && this.patternItem) {
+                    const group = legendItem(this.patternItem);
                     const count = this.patternList.length;
-                    group.append(element('span', 'candle-legend-label', 'Figures', this.patternStyle.resistance.color),
-                        element('span', 'candle-legend-value', count ? String(count) : 'aucune'));
+                    group.append(element('span', 'candle-legend-label', 'Figures', this.patternStyle.resistance.color));
+                    if (!this.patternItem.hidden) {
+                        group.append(element('span', 'candle-legend-value', count ? String(count) : 'aucune'));
+                    }
                     values.appendChild(group);
                 }
             }
             for (const rendered of pane.items) {
-                const group = element('span', 'candle-legend-item');
+                const group = legendItem(rendered.item);
                 const color = lineStyle(rendered.item, kindOf(rendered.item.type).lines.find(l => l.kind !== 'histogram')
                     ?? kindOf(rendered.item.type).lines[0]).color;
                 group.append(element('span', 'candle-legend-label', rendered.label, color));
+                if (rendered.item.hidden) {
+                    values.appendChild(group);
+                    continue;
+                }
                 for (const def of kindOf(rendered.item.type).lines.filter(l => rendered.series[l.name])) {
                     const series = rendered.series[def.name];
                     const value = hover ? valueOf(hover.seriesData.get(series)) : this.lastValues.get(series);
@@ -1103,6 +1146,17 @@ function dayTickMark(time: Time, type: TickMarkType): string | null {
         case TickMarkType.DayOfMonth: return String(date.getUTCDate());
         default: return null;
     }
+}
+
+/** An item of a legend, starting with the eye that hides it or shows it again. */
+function legendItem(item: LayoutItem): HTMLElement {
+    const group = element('span', item.hidden ? 'candle-legend-item candle-legend-hidden' : 'candle-legend-item');
+    const eye = element('button', 'candle-legend-eye');
+    eye.dataset.item = item.id;
+    eye.title = item.hidden ? 'Afficher' : 'Masquer';
+    eye.appendChild(element('i', `codicon codicon-${item.hidden ? 'eye-closed' : 'eye'}`));
+    group.appendChild(eye);
+    return group;
 }
 
 function element(tag: string, className: string, text?: string, color?: string): HTMLElement {
